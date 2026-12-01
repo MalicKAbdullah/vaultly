@@ -21,6 +21,7 @@ void main() {
     url: 'github.com',
   );
   const web = CapturedLogin(
+    sourceName: 'github.com',
     username: 'ada',
     password: 'new',
     host: 'github.com',
@@ -30,6 +31,7 @@ void main() {
     final d = LoginCapture.decide(
         [github],
         const CapturedLogin(
+          sourceName: 'github.com',
           username: 'ADA',
           password: 'old',
           host: 'github.com',
@@ -45,7 +47,11 @@ void main() {
   test('another account on the same site is saved as new', () {
     final d = LoginCapture.decide(
       [github],
-      const CapturedLogin(username: 'bob', password: 'p', host: 'github.com'),
+      const CapturedLogin(
+          sourceName: 'github.com',
+          username: 'bob',
+          password: 'p',
+          host: 'github.com'),
     );
     expect(d, isA<SaveNew>());
     expect((d as SaveNew).title, 'github.com');
@@ -55,12 +61,20 @@ void main() {
   test('a password-only step belongs to the only entry there is', () {
     final d = LoginCapture.decide(
       [github],
-      const CapturedLogin(username: '', password: 'new', host: 'github.com'),
+      const CapturedLogin(
+          sourceName: 'github.com',
+          username: '',
+          password: 'new',
+          host: 'github.com'),
     );
     expect((d as UpdatePassword).entry.id, 'gh');
     final two = LoginCapture.decide(
       [github, work],
-      const CapturedLogin(username: '', password: 'new', host: 'github.com'),
+      const CapturedLogin(
+          sourceName: 'github.com',
+          username: '',
+          password: 'new',
+          host: 'github.com'),
     );
     expect(two, isA<SaveNew>());
   });
@@ -83,25 +97,65 @@ void main() {
     expect(LoginCapture.decide([note], web), isA<SaveNew>());
   });
 
-  test('a fix target wins over the username rule', () {
+  test('a fix sends a password-only change to the entry being fixed', () {
     final d = LoginCapture.decide(
       [github, work],
-      const CapturedLogin(username: 'ada', password: 'new', host: 'github.com'),
-      fixEntryId: 'gh2',
+      const CapturedLogin(
+        sourceName: 'github.com',
+        username: '',
+        password: 'new',
+        host: 'github.com',
+        fixEntryId: 'gh2',
+      ),
     );
     expect((d as UpdatePassword).entry.id, 'gh2');
   });
 
-  test('an app is saved under a name taken from its package', () {
+  test('a fix never takes a login that names another account', () {
+    final d = LoginCapture.decide(
+      [github, work],
+      CapturedLogin(
+        sourceName: 'github.com',
+        username: github.username,
+        password: 'new',
+        host: 'github.com',
+        fixEntryId: 'gh2',
+      ),
+    );
+    expect((d as UpdatePassword).entry.id, github.id);
+  });
+
+  test('an app is saved under the name the app shows', () {
     final d = LoginCapture.decide(
       const [],
       const CapturedLogin(
+        sourceName: 'ShopFast',
         username: 'u',
         password: 'p',
         package: 'com.example.shopfast',
       ),
     );
-    expect((d as SaveNew).title, 'Shopfast');
-    expect(d.url, '');
+    expect((d as SaveNew).title, 'ShopFast');
+    expect(d.url, 'androidapp://com.example.shopfast');
+  });
+
+  test('an app login updates the entry saved for that app', () {
+    final saved = makeEntry(
+      id: 'app',
+      username: 'u',
+      password: 'old',
+      url: 'androidapp://com.example.shopfast',
+    );
+    final site = makeEntry(id: 'site', username: 'u', url: 'shopfast.com');
+    final d = LoginCapture.decide(
+      [site, saved],
+      const CapturedLogin(
+        sourceName: 'ShopFast',
+        username: 'u',
+        password: 'new',
+        package: 'com.example.shopfast',
+      ),
+    );
+    expect((d as UpdatePassword).entry.id, 'app');
   });
 }

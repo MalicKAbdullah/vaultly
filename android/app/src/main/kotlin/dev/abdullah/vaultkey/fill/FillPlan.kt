@@ -25,17 +25,16 @@ sealed class FillPlan {
         fun of(
             records: List<VaultRecord>,
             target: RequestTarget,
+            /** The app's label for an app target, null for a web page. */
+            appLabel: String?,
             lastUsedId: String?,
             needsCode: Boolean = false,
             sisterHosts: Set<String> = emptySet(),
         ): FillPlan {
             val domain = (target as? RequestTarget.Web)?.host
             val pkg = (target as? RequestTarget.App)?.packageName
-            // A page that only asks for a code can only be answered by an entry with a secret.
-            val fillable = records.filter {
-                if (needsCode) it.totp != null else it.username.isNotEmpty() || it.password.isNotEmpty()
-            }
-            val ranked = EntryMatcher.rank(fillable, domain, pkg)
+            val fillable = records.filter { canAnswer(it, needsCode) }
+            val ranked = EntryMatcher.rank(fillable, domain, pkg, appLabel)
             val sisters = fillable.filter { it !in ranked && onSisterHost(it, sisterHosts) }
             if (sisters.isEmpty()) EntryMatcher.confirmed(fillable, domain, pkg)?.let { return Fill(it) }
             val (last, rest) = (ranked + sisters).partition { it.id == lastUsedId }
@@ -47,11 +46,18 @@ sealed class FillPlan {
             return host.isNotEmpty() && sisterHosts.any { host == it || host.endsWith(".$it") }
         }
 
+        /**
+         * Whether [record] has a value for the page. A page that only asks
+         * for a code can only be answered by an entry with a secret.
+         */
+        fun canAnswer(record: VaultRecord, needsCode: Boolean): Boolean =
+            if (needsCode) record.totp != null else record.username.isNotEmpty() || record.password.isNotEmpty()
+
         /** Whether [record] has any signal for the target; a pick without one is not kept as last used. */
-        fun matches(record: VaultRecord, target: RequestTarget): Boolean {
+        fun matches(record: VaultRecord, target: RequestTarget, appLabel: String?): Boolean {
             val domain = (target as? RequestTarget.Web)?.host
             val pkg = (target as? RequestTarget.App)?.packageName
-            return EntryMatcher.score(record, domain, pkg) > 0
+            return EntryMatcher.score(record, domain, pkg, appLabel) > 0
         }
     }
 }

@@ -57,6 +57,20 @@ void main() {
     ),
     makeEntry(id: 'a4', title: 'Bank', username: 'u', password: 'p', url: ''),
     storedPasskey(id: 'a5'),
+    makeEntry(
+      id: 'a6',
+      title: 'Bank app',
+      username: 'u',
+      password: 'p',
+      url: 'androidapp://com.example.bank',
+    ),
+    makeEntry(
+      id: 'a7',
+      title: 'Google',
+      username: 'old@gmail.com',
+      password: 'g-old',
+      url: '',
+    ),
   ];
 
   File file(String name) => File('$dir/$name');
@@ -98,6 +112,7 @@ void main() {
         AutofillFillRequest(package: 'com.github.android'),
         AutofillFillRequest(package: 'com.google.android.gm'),
         AutofillFillRequest(package: 'com.example.bank'),
+        AutofillFillRequest(package: 'org.unrelated.app'),
         AutofillFillRequest(),
       ])
         {

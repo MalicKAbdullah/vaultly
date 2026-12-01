@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vaultkey/src/core/di.dart';
 import 'package:vaultkey/src/core/interfaces/autofill_bridge.dart';
-import 'package:vaultkey/src/features/health/services/fix_it.dart';
 import 'package:vaultkey/src/features/autofill/providers/autofill_providers.dart';
 import 'package:vaultkey/src/features/autofill/services/login_capture.dart';
 import 'package:vaultkey/src/features/vault/models/vault_entry.dart';
@@ -45,11 +44,24 @@ class LoginCaptureView extends ConsumerStatefulWidget {
 
 class _LoginCaptureViewState extends ConsumerState<LoginCaptureView> {
   bool _busy = false;
+  String? _error;
 
   Future<void> _run(Future<void> Function() action, String message) async {
     if (_busy) return;
-    setState(() => _busy = true);
-    await action();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await action();
+    } on Exception catch (e) {
+      // The vault file was not written, so nothing changed: say so and let
+      // the user try again or leave.
+      if (mounted) setState(() => _error = 'Vaultly could not save this. $e');
+      return;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
     await widget.onFinish(message);
   }
 
@@ -61,14 +73,8 @@ class _LoginCaptureViewState extends ConsumerState<LoginCaptureView> {
     if (entries == null) {
       return const Scaffold(body: SizedBox.shrink());
     }
-    final fix = ref.watch(fixTargetProvider);
-    final fixId = fix != null &&
-            fix.host == login.host &&
-            fix.expiresAt.isAfter(ref.watch(clockProvider).now())
-        ? fix.entryId
-        : null;
-    final decision = LoginCapture.decide(entries, login, fixEntryId: fixId);
-    final site = login.host ?? login.package ?? 'this app';
+    final decision = LoginCapture.decide(entries, login);
+    final site = login.sourceName;
 
     final (String title, String? action, String message) = switch (decision) {
       AlreadySaved() => ('Already saved', null, ''),
@@ -112,6 +118,14 @@ class _LoginCaptureViewState extends ConsumerState<LoginCaptureView> {
                   const AppListRow(title: 'Password', subtitle: '••••••••'),
                 ],
               ),
+              if (_error case final error?) ...[
+                const SizedBox(height: AppSpacing.lg),
+                AppBanner(
+                  kind: BannerKind.error,
+                  title: 'Not saved',
+                  message: error,
+                ),
+              ],
               const Spacer(),
               if (action != null) ...[
                 VaultButton(
@@ -146,6 +160,9 @@ class _LoginCaptureViewState extends ConsumerState<LoginCaptureView> {
         return;
       case UpdatePassword(:final entry):
         await vault.updatePassword(entry.id, login.password);
+        if (entry.id == login.fixEntryId) {
+          await ref.read(fillSessionBridgeProvider).endFix();
+        }
       case SaveNew(:final title, :final url):
         await vault.create(
           title: title,

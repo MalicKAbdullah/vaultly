@@ -1,0 +1,17 @@
+{
+ "roots": [
+  {
+   "id": "content",
+   "children": [
+    {"id": "toolbar_search", "inputType": 1, "text": true},
+    {
+     "id": "login_card",
+     "children": [
+      {"id": "account", "inputType": 1, "text": true},
+      {"id": "secret", "inputType": 129, "text": true}
+     ]
+    }
+   ]
+  }
+ ]
+}

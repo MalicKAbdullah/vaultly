@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 /// in a browser) is showing a login form.
 @immutable
 final class AutofillFillRequest {
-  const AutofillFillRequest({this.domain, this.package});
+  const AutofillFillRequest({this.domain, this.package, this.codeOnly = false});
 
   /// Host of the page being filled, set only when the page is shown by a
   /// browser whose package and signing certificate Vaultly trusts to
@@ -16,14 +16,19 @@ final class AutofillFillRequest {
   /// for a trusted browser the package names the browser, not the site.
   final String? package;
 
+  /// The page asks only for a one-time code: only an entry with a 2FA secret
+  /// can answer it.
+  final bool codeOnly;
+
   @override
   bool operator ==(Object other) =>
       other is AutofillFillRequest &&
       other.domain == domain &&
-      other.package == package;
+      other.package == package &&
+      other.codeOnly == codeOnly;
 
   @override
-  int get hashCode => Object.hash(domain, package);
+  int get hashCode => Object.hash(domain, package, codeOnly);
 }
 
 /// A login the user just submitted in another app or a browser, offered to
@@ -33,12 +38,22 @@ final class CapturedLogin {
   const CapturedLogin({
     required this.username,
     required this.password,
+    required this.sourceName,
     this.host,
     this.package,
+    this.fixEntryId,
   });
+
+  /// Where the login was submitted, as the user knows it: the page's host
+  /// or the app's name.
+  final String sourceName;
 
   final String username;
   final String password;
+
+  /// The entry a "Change password" from Vault Health is repairing on this
+  /// site, when the login was submitted within that fix.
+  final String? fixEntryId;
 
   /// The page's host, set only for a trusted browser (like
   /// [AutofillFillRequest.domain]).
@@ -54,12 +69,13 @@ abstract interface class IAutofillBridge {
   /// The fill request this launch should answer, or null on a normal launch.
   Future<AutofillFillRequest?> pendingRequest();
 
-  /// Hands the picked credentials back to Android, which fills the form
+  /// Hands the picked entry's values back to Android, which fills the form
+  /// (username, password, and the current code from [totp] for a code field)
   /// and closes Vaultly. Returns false when there was nothing to answer.
   Future<bool> complete({
     required String username,
     required String password,
-    required String label,
+    required Map<String, Object>? totp,
   });
 
   /// Abandons the fill request and closes Vaultly.
@@ -101,6 +117,7 @@ final class MethodChannelAutofillBridge implements IAutofillBridge {
     return AutofillFillRequest(
       domain: map['domain'] as String?,
       package: map['package'] as String?,
+      codeOnly: map['codeOnly']! as bool,
     );
   }
 
@@ -108,12 +125,12 @@ final class MethodChannelAutofillBridge implements IAutofillBridge {
   Future<bool> complete({
     required String username,
     required String password,
-    required String label,
+    required Map<String, Object>? totp,
   }) async =>
       await _invoke<bool>('complete', {
         'username': username,
         'password': password,
-        'label': label,
+        'totp': totp,
       }) ??
       false;
 
@@ -125,10 +142,12 @@ final class MethodChannelAutofillBridge implements IAutofillBridge {
     final map = await _invoke<Map<Object?, Object?>>('pendingSave');
     if (map == null) return null;
     return CapturedLogin(
-      username: map['username'] as String? ?? '',
+      username: map['username']! as String,
       password: map['password'] as String,
       host: map['host'] as String?,
       package: map['package'] as String?,
+      sourceName: map['sourceName']! as String,
+      fixEntryId: map['fixEntryId'] as String?,
     );
   }
 

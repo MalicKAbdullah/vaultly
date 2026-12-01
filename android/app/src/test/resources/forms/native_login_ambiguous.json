@@ -1,0 +1,12 @@
+{
+ "roots": [
+  {
+   "id": "content",
+   "children": [
+    {"id": "first", "inputType": 1, "text": true},
+    {"id": "second", "inputType": 1, "text": true},
+    {"id": "secret", "inputType": 129, "text": true}
+   ]
+  }
+ ]
+}

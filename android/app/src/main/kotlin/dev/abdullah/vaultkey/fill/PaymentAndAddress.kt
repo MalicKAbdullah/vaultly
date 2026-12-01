@@ -21,8 +21,9 @@ object PaymentAndAddress {
     fun tokens(autofillHints: List<String>, attributes: Map<String, String>): Set<String> = buildSet {
         autofillHints.forEach { add(normalize(it)) }
         attributes["autocomplete"]?.split(' ')?.forEach { add(normalize(it)) }
-        attributes["ua-autofill-hints"]?.let { add(normalize(it)) }
-        attributes["computed-autofill-hints"]?.let { add(normalize(it)) }
+        // Chrome lists one or more field types, separated by commas.
+        attributes["ua-autofill-hints"]?.split(',', ' ')?.forEach { add(normalize(it)) }
+        attributes["computed-autofill-hints"]?.split(',', ' ')?.forEach { add(normalize(it)) }
         remove("")
     }
 

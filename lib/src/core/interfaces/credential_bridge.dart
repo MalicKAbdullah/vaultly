@@ -87,6 +87,7 @@ final class PasswordSaveRequest extends CredentialRequest {
   const PasswordSaveRequest({
     required this.username,
     required this.password,
+    required this.sourceName,
     this.domain,
     this.package,
   });
@@ -95,6 +96,9 @@ final class PasswordSaveRequest extends CredentialRequest {
   final String password;
   final String? domain;
   final String? package;
+
+  /// The page's host or the asking app's name.
+  final String sourceName;
 }
 
 /// A request Vaultly refuses (wrong site for the origin, unknown browser,
@@ -195,6 +199,7 @@ final class MethodChannelCredentialBridge implements ICredentialBridge {
           password: map['password']! as String,
           domain: map['domain'] as String?,
           package: map['package'] as String?,
+          sourceName: map['sourceName']! as String,
         ),
       'invalid' => RejectedCredentialRequest(map['message']! as String),
       final kind => throw StateError('Unknown credential request $kind'),

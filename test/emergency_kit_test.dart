@@ -6,6 +6,7 @@ library;
 import 'package:core_crypto/core_crypto.dart';
 import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaultkey/src/core/di.dart';
@@ -19,10 +20,13 @@ import 'package:vaultkey/src/features/settings/services/emergency_kit.dart';
 import 'fakes/fakes.dart';
 
 final class FakePrintBridge implements IPrintBridge {
-  FakePrintBridge({required this.sends});
+  FakePrintBridge({required this.sends, this.fails = false});
 
   /// What the dialog reports: printed or saved (true), backed out (false).
   final bool sends;
+
+  /// Whether printing is not possible at all (no print service).
+  final bool fails;
   final printed = <List<PrintBlock>>[];
 
   @override
@@ -30,6 +34,7 @@ final class FakePrintBridge implements IPrintBridge {
     required String jobName,
     required List<PrintBlock> blocks,
   }) async {
+    if (fails) throw PlatformException(code: 'no-print-service');
     printed.add(blocks);
     return sends;
   }
@@ -102,13 +107,14 @@ void main() {
     Future<String> pump(
       WidgetTester tester, {
       required bool sends,
+      bool fails = false,
       String? passphrase,
     }) async {
       storage = FakeSecureStorage();
       if (passphrase != null) {
         storage.store[VaultKeyKeys.backupPassphrase] = passphrase;
       }
-      bridge = FakePrintBridge(sends: sends);
+      bridge = FakePrintBridge(sends: sends, fails: fails);
       final overrides = [
         secureStorageProvider.overrideWithValue(storage),
         fileStoreProvider.overrideWithValue(InMemoryFileStore()),
@@ -154,7 +160,11 @@ void main() {
       final outcome = find.byWidgetPredicate(
         (w) => w is AppBanner && w.kind != BannerKind.warning,
       );
-      for (var i = 0; i < 100 && outcome.evaluate().isEmpty; i++) {
+      bool settled() =>
+          outcome.evaluate().isNotEmpty &&
+          !tester.widget<VaultButton>(find.byType(VaultButton)).isLoading;
+      // Key wrapping is slow on shared CI machines: wait up to 20 s.
+      for (var i = 0; i < 1000 && !settled(); i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 20)),
         );
@@ -191,6 +201,18 @@ void main() {
       expect(storage.store[VaultKeyKeys.emergencyKitAt], isNotNull);
       expect(await keyWorks(tester, oldKey), isFalse);
       expect(await keyWorks(tester, newKey), isTrue);
+    });
+
+    testWidgets('a print that fails says so and can be tried again',
+        (tester) async {
+      final oldKey = await pump(tester, sends: true, fails: true);
+      await printKit(tester);
+
+      expect(find.text('The kit was not made'), findsOneWidget);
+      final button = tester.widget<VaultButton>(find.byType(VaultButton));
+      expect(button.onPressed, isNotNull);
+      expect(button.isLoading, isFalse);
+      expect(await keyWorks(tester, oldKey), isTrue);
     });
 
     testWidgets('backing out of the dialog keeps the current key',

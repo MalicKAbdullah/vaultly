@@ -16,8 +16,31 @@ class FormParserTest {
     fun `Google email page`() {
         val form = parse("google_email")
         assertEquals(listOf("identifier"), form.usernameLabels())
-        assertEquals(listOf("hiddenPassword"), form.passwordLabels())
         assertEquals("accounts.google.com", form.webDomain)
+    }
+
+    @Test
+    fun `a password field the page hides is not a login field`() {
+        // Google's email page carries an invisible `hiddenPassword` input.
+        assertEquals(emptyList<String>(), parse("google_email").passwordLabels())
+    }
+
+    @Test
+    fun `a password field inside a hidden view is not a login field`() {
+        val form = parse("native_hidden_password")
+        assertEquals(listOf("email"), form.usernameLabels())
+        assertEquals(emptyList<String>(), form.passwordLabels())
+    }
+
+    @Test
+    fun `filling Google's email page leaves the password step to come`() {
+        val form = parse("google_email")
+        val filled = FillValues.of(
+            "ann@gmail.com", "pw", null,
+            form.usernames, form.passwords, form.codes, 0L,
+        )
+        assertEquals(listOf("ann@gmail.com"), filled.values.values.toList())
+        assertFalse(filled.lastStep)
     }
 
     @Test
@@ -66,10 +89,12 @@ class FormParserTest {
     }
 
     @Test
-    fun `keywords count as whole words`() {
+    fun `a field is never classified by its name`() {
+        // `user_name` and `pin` declare no hint, autocomplete or type.
         val form = parse("keyword_only_login")
-        assertEquals(listOf("user_name"), form.usernameLabels())
-        assertEquals(listOf("pin"), form.passwordLabels())
+        assertEquals(emptyList<String>(), form.usernameLabels())
+        assertEquals(emptyList<String>(), form.passwordLabels())
+        assertFalse(form.isFillable)
     }
 
     @Test
@@ -86,15 +111,6 @@ class FormParserTest {
     }
 
     @Test
-    fun `words split on punctuation, camelCase and digits`() {
-        assertEquals(listOf("shipping", "address"), FormParser.words("shipping_address"))
-        assertEquals(listOf("user", "name", "2"), FormParser.words("userName2"))
-        assertEquals(listOf("identifier", "id"), FormParser.words("identifierId"))
-        assertEquals(listOf("enter", "your", "password"), FormParser.words("Enter your password"))
-        assertEquals(emptyList<String>(), FormParser.words(null))
-    }
-
-    @Test
     fun `one-time-code autocomplete is a code field, not a password`() {
         val form = parse("otp_autocomplete")
         assertEquals(listOf("pin"), form.codes.map { it.label })
@@ -102,13 +118,14 @@ class FormParserTest {
     }
 
     @Test
-    fun `verification code by name is a code field`() {
-        assertEquals(1, parse("otp_by_name").codes.size)
+    fun `a code field named but not declared is not a code field`() {
+        assertEquals(0, parse("otp_by_name").codes.size)
+        assertEquals(0, parse("otp_boxes").codes.size)
     }
 
     @Test
-    fun `a row of one-character boxes is a code in order`() {
-        assertEquals(listOf("d0", "d1", "d2", "d3", "d4", "d5"), parse("otp_boxes").codes.map { it.label })
+    fun `boxes declared one-time-code are a code in order`() {
+        assertEquals(listOf("d0", "d1", "d2", "d3", "d4", "d5"), parse("otp_boxes_tagged").codes.map { it.label })
     }
 
     @Test
@@ -153,5 +170,63 @@ class FormParserTest {
     @Test
     fun `an email field alone is not an address form`() {
         assertEquals(FormKind.LOGIN, parse("otp_by_name").kind)
+    }
+
+    @Test
+    fun `a change form fills only the current password`() {
+        val form = parse("change_password")
+        assertEquals(listOf("current_password", "new_password", "confirm_password"), form.passwordLabels())
+        assertEquals(listOf("current_password"), form.currentPasswords.map { it.label })
+    }
+
+    @Test
+    fun `a change form submits the new password`() {
+        val form = parse("change_password")
+        val typed = mapOf("current_password" to "old", "new_password" to "fresh", "confirm_password" to "fresh")
+        assertEquals("fresh", form.submittedPassword { typed[it.label] })
+    }
+
+    @Test
+    fun `a change form without autocomplete still submits the new password`() {
+        val form = parse("change_password_untagged")
+        val typed = mapOf("user[old_password]" to "old", "user[password]" to "fresh", "user[password_confirmation]" to "fresh")
+        assertEquals("fresh", form.submittedPassword { typed[it.label] })
+    }
+
+    @Test
+    fun `a sign-up form, all new, takes the password in every field`() {
+        val form = parse("signup")
+        assertEquals(form.passwordLabels(), form.currentPasswords.map { it.label })
+        val typed = mapOf("new_password" to "pw", "confirm_password" to "pw")
+        assertEquals("pw", form.submittedPassword { typed[it.label] })
+    }
+
+    @Test
+    fun `a login form submits its one password`() {
+        val form = parse("github_login")
+        assertEquals(form.passwordLabels(), form.currentPasswords.map { it.label })
+        assertEquals("pw", form.submittedPassword { if (it.label == "password") "pw" else null })
+    }
+
+    @Test
+    fun `a native username without a hint is found by its email input type`() {
+        val form = parse("native_login_email_type")
+        assertEquals(listOf("field_a"), form.usernameLabels())
+        assertEquals(listOf("field_b"), form.passwordLabels())
+    }
+
+    @Test
+    fun `a native username without a hint is the one text field beside the password`() {
+        // The search box outside the login container is not paired.
+        val form = parse("native_login_no_hints")
+        assertEquals(listOf("account"), form.usernameLabels())
+        assertEquals(listOf("secret"), form.passwordLabels())
+    }
+
+    @Test
+    fun `two undeclared text fields beside the password are not guessed between`() {
+        val form = parse("native_login_ambiguous")
+        assertEquals(emptyList<String>(), form.usernameLabels())
+        assertEquals(listOf("secret"), form.passwordLabels())
     }
 }

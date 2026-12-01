@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaultkey/src/core/di.dart';
 import 'package:vaultkey/src/features/health/screens/health_screen.dart';
-import 'package:vaultkey/src/features/health/services/fix_it.dart';
 import 'package:vaultkey/src/features/vault/providers/vault_providers.dart';
 
 import '../fakes/fakes.dart';
@@ -57,8 +56,8 @@ void main() {
     await tester.pump();
 
     expect(bridge.armedEntryId, 'weak');
-    expect(container.read(fixTargetProvider)?.entryId, 'weak');
-    expect(container.read(fixTargetProvider)?.host, 'weak.example');
+    expect(bridge.fixEntryId, 'weak');
+    expect(bridge.fixUrl, 'weak.example');
     expect(
       launched.single.arguments['url'],
       'https://weak.example/.well-known/change-password',

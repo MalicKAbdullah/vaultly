@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vaultkey/src/core/di.dart';
 import 'package:vaultkey/src/core/interfaces/autofill_bridge.dart';
+import 'package:vaultkey/src/core/interfaces/totp_arguments.dart';
 import 'package:vaultkey/src/features/vault/models/vault_entry.dart';
 
 /// The fill request this launch should answer (null on a normal launch).
@@ -18,10 +19,11 @@ final class AutofillRequestNotifier
 
   /// Fills the form with [entry]'s credentials; Android closes Vaultly.
   Future<void> complete(VaultEntry entry) async {
+    final totp = entry.totp;
     await ref.read(autofillBridgeProvider).complete(
           username: entry.username,
           password: entry.password,
-          label: entry.title,
+          totp: totp == null ? null : totpArguments(totp),
         );
     state = const AsyncData(null);
   }

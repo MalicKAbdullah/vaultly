@@ -48,11 +48,12 @@ class _AutofillPickerScreenState extends ConsumerState<AutofillPickerScreen> {
     final c = SuiteColors.of(context);
     final request = ref.watch(autofillRequestProvider).valueOrNull ??
         const AutofillFillRequest();
-    // Passkeys have no password to fill.
+    // Passkeys have no password to fill, and a page that asks only for a
+    // code needs an entry with a 2FA secret.
     final all = <VaultEntry>[
       for (final e in ref.watch(vaultEntriesProvider).valueOrNull ??
           const <VaultEntry>[])
-        if (e.passkey == null) e,
+        if (e.passkey == null && (!request.codeOnly || e.totp != null)) e,
     ];
 
     final needle = _search.trim().toLowerCase();

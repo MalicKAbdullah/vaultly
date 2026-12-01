@@ -36,12 +36,13 @@ class EmergencyKitScreen extends ConsumerStatefulWidget {
   ConsumerState<EmergencyKitScreen> createState() => _EmergencyKitScreenState();
 }
 
-enum _Outcome { printed, cancelled }
+enum _Outcome { printed, cancelled, failed }
 
 class _EmergencyKitScreenState extends ConsumerState<EmergencyKitScreen> {
   bool _includePassphrase = false;
   bool _busy = false;
   _Outcome? _outcome;
+  String? _failure;
 
   Future<void> _print() async {
     if (!await confirmVaultIdentity(
@@ -54,10 +55,35 @@ class _EmergencyKitScreenState extends ConsumerState<EmergencyKitScreen> {
     setState(() {
       _busy = true;
       _outcome = null;
+      _failure = null;
     });
-    // Everything the flow needs is read now: the print dialog sends Vaultly
-    // to the background, which locks it and closes this screen, and the
-    // flow still has to finish after that.
+    try {
+      final sent = await _makeKit();
+      if (!mounted) return;
+      ref
+        ..invalidate(hasRecoveryKeyProvider)
+        ..invalidate(emergencyKitDateProvider);
+      setState(() => _outcome = sent ? _Outcome.printed : _Outcome.cancelled);
+    } on Exception catch (e) {
+      // No print service, or the key could not be stored: the current
+      // recovery key stays in force, and the user can try again.
+      if (mounted) {
+        setState(() {
+          _outcome = _Outcome.failed;
+          _failure = '$e';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Prints the kit and, once it was printed or saved, puts its recovery
+  /// key in force. True when that happened.
+  Future<bool> _makeKit() async {
+    // Everything the flow needs is read now: the print dialog can outlast
+    // the inactivity timeout, which locks Vaultly and closes this screen,
+    // and the flow still has to finish after that.
     final auth = ref.read(masterAuthServiceProvider);
     final storage = ref.read(secureStorageProvider);
     final backup = ref.read(autoBackupServiceProvider);
@@ -85,14 +111,7 @@ class _EmergencyKitScreenState extends ConsumerState<EmergencyKitScreen> {
         value: now.toIso8601String(),
       );
     }
-    if (!mounted) return;
-    ref
-      ..invalidate(hasRecoveryKeyProvider)
-      ..invalidate(emergencyKitDateProvider);
-    setState(() {
-      _busy = false;
-      _outcome = sent ? _Outcome.printed : _Outcome.cancelled;
-    });
+    return sent;
   }
 
   @override
@@ -148,6 +167,14 @@ class _EmergencyKitScreenState extends ConsumerState<EmergencyKitScreen> {
               title: 'Kit printed',
               message: 'The recovery key on it is now the one that works. '
                   'Check the page is readable, then keep it safe.',
+            ),
+            const SizedBox(height: AppSpacing.lg),
+          ],
+          if (_outcome == _Outcome.failed) ...[
+            AppBanner(
+              kind: BannerKind.error,
+              title: 'The kit was not made',
+              message: 'Your recovery key has not changed. $_failure',
             ),
             const SizedBox(height: AppSpacing.lg),
           ],

@@ -44,6 +44,7 @@ class CredentialRequestScreen extends ConsumerWidget {
             password: request.password,
             host: request.domain,
             package: request.package,
+            sourceName: request.sourceName,
           ),
           // Closing with no message is "not now"; a stored password is
           // reported to the asking app.

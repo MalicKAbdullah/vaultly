@@ -32,7 +32,7 @@ object DatasetFactory {
         label: String,
         ids: List<AutofillId>,
         authentication: PendingIntent,
-        inline: InlinePresentation? = null,
+        inline: InlinePresentation?,
     ): Dataset {
         val presentation = presentation(context, label)
         return Dataset.Builder(presentation).apply {

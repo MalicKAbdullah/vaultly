@@ -1,0 +1,74 @@
+{
+ "roots": [
+  {
+   "id": "content",
+   "children": [
+    {
+     "domain": "example.com",
+     "children": [
+      {
+       "input": {
+        "type": "text",
+        "maxlength": "1",
+        "name": "d0",
+        "autocomplete": "one-time-code"
+       },
+       "text": true,
+       "domain": "example.com"
+      },
+      {
+       "input": {
+        "type": "text",
+        "maxlength": "1",
+        "name": "d1",
+        "autocomplete": "one-time-code"
+       },
+       "text": true,
+       "domain": "example.com"
+      },
+      {
+       "input": {
+        "type": "text",
+        "maxlength": "1",
+        "name": "d2",
+        "autocomplete": "one-time-code"
+       },
+       "text": true,
+       "domain": "example.com"
+      },
+      {
+       "input": {
+        "type": "text",
+        "maxlength": "1",
+        "name": "d3",
+        "autocomplete": "one-time-code"
+       },
+       "text": true,
+       "domain": "example.com"
+      },
+      {
+       "input": {
+        "type": "text",
+        "maxlength": "1",
+        "name": "d4",
+        "autocomplete": "one-time-code"
+       },
+       "text": true,
+       "domain": "example.com"
+      },
+      {
+       "input": {
+        "type": "text",
+        "maxlength": "1",
+        "name": "d5",
+        "autocomplete": "one-time-code"
+       },
+       "text": true,
+       "domain": "example.com"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

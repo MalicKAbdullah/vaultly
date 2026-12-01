@@ -18,6 +18,14 @@ abstract interface class IFillSessionBridge {
   /// Ends the session.
   Future<void> clear();
 
+  /// Marks [entryId] as the entry being repaired on [url]'s site, so the
+  /// save request for its changed password updates exactly that entry. Held
+  /// in native memory for 15 minutes, beside the save request it serves.
+  Future<void> startFix({required String entryId, required String url});
+
+  /// Ends the fix started by [startFix].
+  Future<void> endFix();
+
   /// The entry the live session belongs to, or null.
   Future<String?> liveEntryId();
 
@@ -56,6 +64,13 @@ final class MethodChannelFillSessionBridge implements IFillSessionBridge {
 
   @override
   Future<void> clear() => _invoke<void>('clear');
+
+  @override
+  Future<void> startFix({required String entryId, required String url}) =>
+      _invoke<void>('startFix', {'entryId': entryId, 'url': url});
+
+  @override
+  Future<void> endFix() => _invoke<void>('endFix');
 
   @override
   Future<String?> liveEntryId() => _invoke<String>('status');

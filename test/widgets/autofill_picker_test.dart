@@ -9,6 +9,7 @@ import 'package:vaultkey/src/core/router/app_router.dart';
 import 'package:vaultkey/src/features/auth/screens/unlock_screen.dart';
 import 'package:vaultkey/src/features/auth/services/master_auth_service.dart';
 import 'package:vaultkey/src/features/autofill/screens/autofill_picker_screen.dart';
+import 'package:vaultkey/src/features/totp/models/totp_config.dart';
 import 'package:vaultkey/src/features/vault/data/vault_repository.dart';
 import 'package:vaultkey/src/features/vault/providers/vault_providers.dart';
 
@@ -30,6 +31,19 @@ void main() {
       username: 'jo@example.com',
       password: 'bank-secret',
       url: 'bank.example',
+    ),
+    makeEntry(
+      id: 'gh-2fa',
+      title: 'GitHub work',
+      username: 'octo-work',
+      password: 'gh-work',
+      url: 'github.com',
+      totp: const TotpConfig(
+        secret: 'JBSWY3DPEHPK3PXP',
+        algorithm: TotpAlgorithm.sha1,
+        digits: 6,
+        period: 30,
+      ),
     ),
   ];
 
@@ -93,7 +107,27 @@ void main() {
       expect(bridge.completed, isNotNull);
       expect(bridge.completed!.username, 'octocat');
       expect(bridge.completed!.password, 'gh-secret');
-      expect(bridge.completed!.label, 'GitHub');
+      expect(bridge.completed!.totp, isNull);
+    });
+
+    testWidgets(
+        'a code page lists only entries with a 2FA secret and fills '
+        'from it', (tester) async {
+      await pumpPicker(
+        tester,
+        request:
+            const AutofillFillRequest(domain: 'github.com', codeOnly: true),
+      );
+      expect(find.text('GitHub'), findsNothing);
+      expect(find.text('GitHub work'), findsOneWidget);
+      await tester.tap(find.text('GitHub work'));
+      await tester.pumpAndSettle();
+      expect(bridge.completed!.totp, {
+        'secret': 'JBSWY3DPEHPK3PXP',
+        'algorithm': TotpAlgorithm.sha1.label,
+        'digits': 6,
+        'period': 30,
+      });
     });
 
     testWidgets('the close button abandons the fill request', (tester) async {

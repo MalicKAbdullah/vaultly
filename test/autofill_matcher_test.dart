@@ -63,32 +63,57 @@ void main() {
       );
     });
 
-    test('title containing the domain base ranks below a host match', () {
-      final byTitle = makeEntry(title: 'GitHub work account', url: '');
-      final byHost = makeEntry(url: 'github.com');
-      const request = AutofillFillRequest(domain: 'github.com');
-      final titleScore = AutofillMatcher.score(byTitle, request);
-      final hostScore = AutofillMatcher.score(byHost, request);
-      expect(titleScore, greaterThan(0));
-      expect(hostScore, greaterThan(titleScore));
-    });
-
-    test('app package segments match entry url and title', () {
-      const request = AutofillFillRequest(package: 'com.github.android');
+    test('a title naming a label of the page host matches below the host', () {
+      const request = AutofillFillRequest(domain: 'accounts.google.com');
       expect(
-        AutofillMatcher.score(makeEntry(url: 'github.com'), request),
-        60,
+        AutofillMatcher.score(makeEntry(title: 'Google', url: ''), request),
+        AutofillMatcher.titleLabel,
+      );
+      // Whole words only, and never the top-level domain.
+      expect(
+        AutofillMatcher.score(makeEntry(title: 'Googlers', url: ''), request),
+        0,
       );
       expect(
         AutofillMatcher.score(
-          makeEntry(title: 'GitHub', url: ''),
-          request,
+          makeEntry(title: 'shop.com', url: ''),
+          const AutofillFillRequest(domain: 'bank.com'),
         ),
-        40,
+        0,
       );
     });
 
-    test('generic package segments (com/android) never match', () {
+    test('an app matches its own entry, then the site its package declares',
+        () {
+      const request = AutofillFillRequest(package: 'com.github.android');
+      expect(
+        AutofillMatcher.score(
+          makeEntry(url: 'androidapp://com.github.android'),
+          request,
+        ),
+        AutofillMatcher.sameApp,
+      );
+      expect(
+        AutofillMatcher.score(makeEntry(url: 'github.com'), request),
+        AutofillMatcher.packageDomain,
+      );
+      expect(
+        AutofillMatcher.score(
+          makeEntry(url: 'bank.co.uk'),
+          const AutofillFillRequest(package: 'uk.co.bank.app'),
+        ),
+        AutofillMatcher.packageDomain,
+      );
+      expect(
+        AutofillMatcher.score(
+          makeEntry(url: 'github.com'),
+          const AutofillFillRequest(package: 'org.unrelated.app'),
+        ),
+        0,
+      );
+    });
+
+    test('a package matches only the domain it declares', () {
       const request = AutofillFillRequest(package: 'com.android.settings');
       expect(
         AutofillMatcher.score(

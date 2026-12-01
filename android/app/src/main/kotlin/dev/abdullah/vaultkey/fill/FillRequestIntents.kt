@@ -69,6 +69,7 @@ object FillRequestIntents {
         target: RequestTarget,
         usernameIds: ArrayList<AutofillId>,
         passwordIds: ArrayList<AutofillId>,
+        codeIds: ArrayList<AutofillId>,
     ): Intent = Intent(context, MainActivity::class.java).apply {
         putExtra(MainActivity.EXTRA_AUTOFILL, true)
         when (target) {
@@ -77,5 +78,6 @@ object FillRequestIntents {
         }
         putParcelableArrayListExtra(MainActivity.EXTRA_AUTOFILL_USERNAME_IDS, usernameIds)
         putParcelableArrayListExtra(MainActivity.EXTRA_AUTOFILL_PASSWORD_IDS, passwordIds)
+        putParcelableArrayListExtra(MainActivity.EXTRA_AUTOFILL_CODE_IDS, codeIds)
     }
 }

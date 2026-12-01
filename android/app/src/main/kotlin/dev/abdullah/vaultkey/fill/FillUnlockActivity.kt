@@ -18,7 +18,8 @@ import android.view.autofill.AutofillManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
+import android.widget.BaseAdapter
+import android.widget.ListView
 import android.widget.TextView
 import androidx.annotation.RequiresApi
 import androidx.biometric.BiometricPrompt
@@ -83,7 +84,7 @@ class FillUnlockActivity : FragmentActivity() {
         }
         targetLabel = when (target) {
             is RequestTarget.Web -> (target as RequestTarget.Web).host
-            is RequestTarget.App -> appLabel((target as RequestTarget.App).packageName)
+            is RequestTarget.App -> AppLabel.of(this, (target as RequestTarget.App).packageName)
         }
         showSheet()
         unlockWithFingerprint()
@@ -148,7 +149,7 @@ class FillUnlockActivity : FragmentActivity() {
             is RequestTarget.Web -> EquivalentDomains.get(this).expand(t.host)
             is RequestTarget.App -> emptySet()
         }
-        when (val plan = FillPlan.of(records, target, lastUsedId, usernameIds.isEmpty() && passwordIds.isEmpty(), sisterHosts)) {
+        when (val plan = FillPlan.of(records, target, appLabel(), lastUsedId, usernameIds.isEmpty() && passwordIds.isEmpty(), sisterHosts)) {
             is FillPlan.Fill -> fill(plan.record, remember = false, keepReady = true)
             is FillPlan.Choose -> showList(plan.ranked)
         }
@@ -229,7 +230,7 @@ class FillUnlockActivity : FragmentActivity() {
     private fun openFullApp() {
         if (done) return
         done = true
-        val main = FillRequestIntents.mainActivity(this, target, usernameIds, passwordIds)
+        val main = FillRequestIntents.mainActivity(this, target, usernameIds, passwordIds, codeIds)
         main.addFlags(Intent.FLAG_ACTIVITY_FORWARD_RESULT)
         startActivity(main)
         finish()
@@ -238,6 +239,9 @@ class FillUnlockActivity : FragmentActivity() {
     // The list sheet. Plain views: nothing here may pull in Flutter or AppCompat.
 
     /** The scrim and the empty sheet, shown before the prompt so the user always sees Vaultly. */
+    /** The requesting app's label, null for a web page. */
+    private fun appLabel(): String? = if (target is RequestTarget.App) targetLabel else null
+
     private fun showSheet() {
         val dark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
@@ -312,25 +316,36 @@ class FillUnlockActivity : FragmentActivity() {
         })
         val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         list = rows
-        val scroll = ScrollView(this).apply { addView(rows) }
-        body.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (320 * dp).toInt()))
-
-        fun render(items: List<VaultRecord>) {
-            rows.removeAllViews()
-            if (items.isEmpty()) {
-                rows.addView(TextView(this).apply {
-                    text = "Nothing saved for this yet. Search your vault."
-                    setTextColor(muted)
-                    setPadding(0, (16 * dp).toInt(), 0, (16 * dp).toInt())
-                })
-            }
-            items.take(MAX_ROWS).forEach { rows.addView(row(it, dp)) }
+        val empty = TextView(this).apply {
+            text = "Nothing saved for this yet. Search your vault."
+            setTextColor(muted)
+            setPadding(0, (16 * dp).toInt(), 0, (16 * dp).toInt())
         }
+        // Every match is listed; the list view builds only the rows on screen.
+        val adapter = RecordAdapter()
+        val listView = ListView(this).apply {
+            this.adapter = adapter
+            divider = null
+            emptyView = empty
+            setOnItemClickListener { _, _, position, _ -> pick(adapter.getItem(position)) }
+        }
+        rows.addView(empty)
+        rows.addView(listView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (320 * dp).toInt()))
+        body.addView(rows)
+
+        fun render(items: List<VaultRecord>) = adapter.show(items)
         render(ranked)
+        // Search reaches the whole vault, but only entries that can answer
+        // the page: a code page needs a 2FA secret, and a fill with no value
+        // is not a dataset Android accepts.
+        val searchable = when (formKind) {
+            FormKind.LOGIN -> records.filter { FillPlan.canAnswer(it, needsCode = usernameIds.isEmpty() && passwordIds.isEmpty()) }
+            FormKind.CARD, FormKind.ADDRESS -> records
+        }
         search.addTextChangedListener(object : TextWatcher {
             override fun afterTextChanged(s: Editable?) {
                 val q = s?.toString().orEmpty().trim().lowercase()
-                render(if (q.isEmpty()) ranked else records.filter { matchesQuery(it, q) }.sortedBy { it.title.lowercase() })
+                render(if (q.isEmpty()) ranked else searchable.filter { matchesQuery(it, q) }.sortedBy { it.title.lowercase() })
             }
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
@@ -341,27 +356,39 @@ class FillUnlockActivity : FragmentActivity() {
         record.title.lowercase().contains(q) || record.username.lowercase().contains(q) ||
             record.url.lowercase().contains(q)
 
-    private fun row(record: VaultRecord, dp: Float): View =
-        LinearLayout(this).apply {
+    private inner class RecordAdapter : BaseAdapter() {
+        private var items: List<VaultRecord> = emptyList()
+
+        fun show(records: List<VaultRecord>) {
+            items = records
+            notifyDataSetChanged()
+        }
+
+        override fun getCount(): Int = items.size
+        override fun getItem(position: Int): VaultRecord = items[position]
+        override fun getItemId(position: Int): Long = position.toLong()
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val row = convertView as? LinearLayout ?: newRow()
+            val record = items[position]
+            (row.getChildAt(0) as TextView).text = record.title.ifEmpty { record.url }
+            (row.getChildAt(1) as TextView).text = describe(record)
+            return row
+        }
+
+        private fun newRow(): LinearLayout = LinearLayout(this@FillUnlockActivity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, (10 * dp).toInt(), 0, (10 * dp).toInt())
-            isClickable = true
-            val outValue = android.util.TypedValue()
-            if (theme.resolveAttribute(android.R.attr.selectableItemBackground, outValue, true)) {
-                setBackgroundResource(outValue.resourceId)
-            }
             addView(TextView(context).apply {
-                text = record.title.ifEmpty { record.url }
                 textSize = 16f
                 setTextColor(onSurface)
             })
             addView(TextView(context).apply {
-                text = describe(record)
                 textSize = 13f
                 setTextColor(muted)
             })
-            setOnClickListener { pick(record) }
         }
+    }
 
     /** The second line of a row: the account, the card's last digits, or the identity's name. */
     private fun describe(record: VaultRecord): String = when (formKind) {
@@ -372,7 +399,7 @@ class FillUnlockActivity : FragmentActivity() {
 
     private fun pick(record: VaultRecord) {
         if (formKind != FormKind.LOGIN) return fillSection(record)
-        if (FillPlan.matches(record, target)) return fill(record, remember = true, keepReady = true)
+        if (FillPlan.matches(record, target, appLabel())) return fill(record, remember = true, keepReady = true)
         val host = EntryHost.of(record)
         val rows = list ?: return
         rows.removeAllViews()
@@ -388,14 +415,6 @@ class FillUnlockActivity : FragmentActivity() {
         })
     }
 
-    private fun appLabel(packageName: String): String =
-        try {
-            packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
-        } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
-            // The app is gone or hidden from us; its package name still names it.
-            packageName
-        }
-
     override fun onDestroy() {
         records = emptyList()
         list = null
@@ -404,7 +423,6 @@ class FillUnlockActivity : FragmentActivity() {
     }
 
     private companion object {
-        const val MAX_ROWS = 30
         const val TAG = "vaultly.fill"
     }
 }

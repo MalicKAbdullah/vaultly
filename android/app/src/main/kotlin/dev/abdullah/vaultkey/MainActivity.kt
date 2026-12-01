@@ -9,13 +9,16 @@ import android.provider.Settings
 import android.view.WindowManager
 import android.view.autofill.AutofillId
 import android.view.autofill.AutofillManager
-import android.view.autofill.AutofillValue
-import android.widget.RemoteViews
+import dev.abdullah.vaultkey.fill.DatasetFactory
 import dev.abdullah.vaultkey.fill.FillSession
+import dev.abdullah.vaultkey.fill.FillValues
 import dev.abdullah.vaultkey.fill.FillSessionChannel
+import dev.abdullah.vaultkey.fill.FixTarget
 import dev.abdullah.vaultkey.fill.PendingSave
 import dev.abdullah.vaultkey.fill.RememberedChoices
 import dev.abdullah.vaultkey.print.EmergencyKitPrinter
+import dev.abdullah.vaultkey.vault.Totp
+import dev.abdullah.vaultkey.vault.TotpParams
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -30,6 +33,7 @@ class MainActivity : FlutterFragmentActivity() {
         const val EXTRA_AUTOFILL_DOMAIN = "vaultly_autofill_domain"
         const val EXTRA_AUTOFILL_USERNAME_IDS = "vaultly_autofill_username_ids"
         const val EXTRA_AUTOFILL_PASSWORD_IDS = "vaultly_autofill_password_ids"
+        const val EXTRA_AUTOFILL_CODE_IDS = "vaultly_autofill_code_ids"
 
         private const val CHANNEL = "vaultly/autofill"
     }
@@ -39,6 +43,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var autofillDomain: String? = null
     private var usernameIds: ArrayList<AutofillId> = arrayListOf()
     private var passwordIds: ArrayList<AutofillId> = arrayListOf()
+    private var codeIds: ArrayList<AutofillId> = arrayListOf()
     private var isAutofillFlow = false
     private var isSaveFlow = false
 
@@ -73,6 +78,8 @@ class MainActivity : FlutterFragmentActivity() {
             intent.getParcelableArrayListExtra(EXTRA_AUTOFILL_USERNAME_IDS) ?: arrayListOf()
         passwordIds =
             intent.getParcelableArrayListExtra(EXTRA_AUTOFILL_PASSWORD_IDS) ?: arrayListOf()
+        codeIds =
+            intent.getParcelableArrayListExtra(EXTRA_AUTOFILL_CODE_IDS) ?: arrayListOf()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -90,10 +97,21 @@ class MainActivity : FlutterFragmentActivity() {
                 when (call.method) {
                     "getPendingRequest" -> result.success(pendingRequest())
                     "complete" -> {
-                        val username = call.argument<String>("username").orEmpty()
-                        val password = call.argument<String>("password").orEmpty()
-                        val label = call.argument<String>("label").orEmpty()
-                        result.success(completeAutofill(username, password, label))
+                        val totp = call.argument<Map<String, Any>>("totp")?.let {
+                            TotpParams(
+                                secret = it["secret"] as String,
+                                algorithm = it["algorithm"] as String,
+                                digits = it["digits"] as Int,
+                                period = it["period"] as Int,
+                            )
+                        }
+                        result.success(
+                            completeAutofill(
+                                call.argument<String>("username")!!,
+                                call.argument<String>("password")!!,
+                                totp,
+                            ),
+                        )
                     }
                     "cancel" -> {
                         cancelAutofill()
@@ -110,6 +128,7 @@ class MainActivity : FlutterFragmentActivity() {
                     "forgetFillState" -> {
                         RememberedChoices(this).clear()
                         FillSession.wipe()
+                        FixTarget.end()
                         result.success(null)
                     }
                     else -> result.notImplemented()
@@ -125,6 +144,8 @@ class MainActivity : FlutterFragmentActivity() {
             "password" to String(capture.password),
             "host" to capture.host,
             "package" to capture.packageName,
+            "sourceName" to capture.sourceName,
+            "fixEntryId" to capture.fixEntryId,
         )
     }
 
@@ -141,35 +162,32 @@ class MainActivity : FlutterFragmentActivity() {
         return mapOf(
             "package" to autofillPackage,
             "domain" to autofillDomain,
+            "codeOnly" to (usernameIds.isEmpty() && passwordIds.isEmpty() && codeIds.isNotEmpty()),
         )
     }
 
     /**
-     * Builds the result dataset from the picked entry and hands it back to
-     * the requesting app via EXTRA_AUTHENTICATION_RESULT, which fills the
-     * form. Returns false when there is nothing to answer.
+     * Fills the request's fields from the picked entry (username, password
+     * and the current 2FA code, as the fingerprint sheet does) and hands the
+     * dataset back as EXTRA_AUTHENTICATION_RESULT, which reaches the page
+     * through [FillUnlockActivity]'s FORWARD_RESULT when it handed off here.
+     * Returns false when the entry has nothing for the request's fields.
      */
-    private fun completeAutofill(username: String, password: String, label: String): Boolean {
+    private fun completeAutofill(username: String, password: String, totp: TotpParams?): Boolean {
         if (!isAutofillFlow || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
-        if (usernameIds.isEmpty() && passwordIds.isEmpty()) return false
-
-        val presentation = RemoteViews(packageName, R.layout.vaultly_autofill_item).apply {
-            setTextViewText(
-                R.id.vaultly_autofill_text,
-                label.ifBlank { "Vaultly" },
-            )
-        }
-        val dataset = android.service.autofill.Dataset.Builder(presentation).apply {
-            usernameIds.forEach { setValue(it, AutofillValue.forText(username), presentation) }
-            passwordIds.forEach { setValue(it, AutofillValue.forText(password), presentation) }
-        }.build()
-
-        setResult(
-            Activity.RESULT_OK,
-            Intent().putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, dataset),
-        )
+        val answerable = usernameIds.isNotEmpty() || passwordIds.isNotEmpty() || (codeIds.isNotEmpty() && totp != null)
+        if (!answerable) return false
         isAutofillFlow = false
-        finish()
+        // A code about to expire could lapse before the site checks it: wait for the next one.
+        val wait = if (codeIds.isNotEmpty() && totp != null) Totp.waitBeforeUse(totp, System.currentTimeMillis()) else 0L
+        window.decorView.postDelayed({
+            val filled = FillValues.of(
+                username, password, totp, usernameIds, passwordIds, codeIds, System.currentTimeMillis(),
+            )
+            val dataset = DatasetFactory.filled(this, "Vaultly", filled.values)
+            setResult(Activity.RESULT_OK, Intent().putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, dataset))
+            finish()
+        }, wait)
         return true
     }
 

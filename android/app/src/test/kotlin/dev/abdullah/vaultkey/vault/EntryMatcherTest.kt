@@ -20,7 +20,7 @@ class EntryMatcherTest {
             val domain = if (case.has("domain")) case.getString("domain") else null
             val pkg = if (case.has("package")) case.getString("package") else null
             val expected = case.getJSONArray("ranked").let { a -> List(a.length()) { a.getString(it) } }
-            assertEquals("domain=$domain package=$pkg", expected, EntryMatcher.rank(vault, domain, pkg).map { it.id })
+            assertEquals("domain=$domain package=$pkg", expected, EntryMatcher.rank(vault, domain, pkg, null).map { it.id })
         }
     }
 
@@ -70,7 +70,39 @@ class EntryMatcherTest {
 
     @Test
     fun `look-alike hosts are not related`() {
-        assertEquals(0, EntryMatcher.score(record("x", "github.com"), "notgithub.com", null))
-        assertEquals(EntryMatcher.RELATED_HOST, EntryMatcher.score(record("x", "google.com"), "accounts.google.com", null))
+        assertEquals(0, EntryMatcher.score(record("x", "github.com"), "notgithub.com", null, null))
+        assertEquals(EntryMatcher.RELATED_HOST, EntryMatcher.score(record("x", "google.com"), "accounts.google.com", null, null))
+    }
+
+    @Test
+    fun `a title naming a label of the page's host matches below the host`() {
+        assertEquals(EntryMatcher.TITLE_LABEL, EntryMatcher.score(record("x", "", title = "Google"), "accounts.google.com", null, null))
+        assertEquals(EntryMatcher.TITLE_LABEL, EntryMatcher.score(record("x", "", title = "GitHub backup"), "github.com", null, null))
+        // Whole words only, and never the top-level domain.
+        assertEquals(0, EntryMatcher.score(record("x", "", title = "Googlers"), "google.com", null, null))
+        assertEquals(0, EntryMatcher.score(record("x", "", title = "shop.com"), "bank.com", null, null))
+    }
+
+    @Test
+    fun `an app matches the site its package declares in reverse`() {
+        val github = record("x", "https://github.com/login")
+        assertEquals(EntryMatcher.PACKAGE_DOMAIN, EntryMatcher.score(github, null, "com.github.android", null))
+        assertEquals(EntryMatcher.PACKAGE_DOMAIN, EntryMatcher.score(record("g", "accounts.google.com"), null, "com.google.android.gm", null))
+        assertEquals(EntryMatcher.PACKAGE_DOMAIN, EntryMatcher.score(record("b", "bank.co.uk"), null, "uk.co.bank.app", null))
+        assertEquals(0, EntryMatcher.score(github, null, "org.unrelated.app", null))
+    }
+
+    @Test
+    fun `an app matches a title that holds its label`() {
+        assertEquals(EntryMatcher.TITLE_APP_LABEL, EntryMatcher.score(record("x", "", title = "My GitHub"), null, "io.example.client", "GitHub"))
+        assertEquals(0, EntryMatcher.score(record("x", "", title = "GitHubber"), null, "io.example.client", "GitHub"))
+    }
+
+    @Test
+    fun `an app matches the entry saved for its package`() {
+        val entry = record("x", "androidapp://com.example.bank")
+        assertEquals(EntryMatcher.SAME_APP, EntryMatcher.score(entry, null, "com.example.bank", null))
+        assertEquals(0, EntryMatcher.score(entry, null, "com.example.bank.clone", null))
+        assertEquals(0, EntryMatcher.score(entry, "com.example.bank", null, null))
     }
 }

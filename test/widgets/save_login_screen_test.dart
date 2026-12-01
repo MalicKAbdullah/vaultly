@@ -1,34 +1,41 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaultkey/src/core/di.dart';
 import 'package:vaultkey/src/core/interfaces/autofill_bridge.dart';
 import 'package:vaultkey/src/features/autofill/screens/save_login_screen.dart';
-import 'package:vaultkey/src/features/health/services/fix_it.dart';
+import 'package:vaultkey/src/features/vault/models/vault_entry.dart';
 import 'package:vaultkey/src/features/vault/providers/vault_providers.dart';
 
 import '../fakes/fakes.dart';
 import 'helpers.dart';
 
 void main() {
+  late FakeFillSessionBridge session;
+  setUp(() => session = FakeFillSessionBridge());
+
   Future<(FakeAutofillBridge, ProviderContainer)> pump(
     WidgetTester tester,
     CapturedLogin login,
     List seed, {
-    FixTarget? fix,
+    bool writeFails = false,
   }) async {
     final bridge = FakeAutofillBridge()..save = login;
     final container = ProviderContainer(
       overrides: [
         autofillBridgeProvider.overrideWithValue(bridge),
+        fillSessionBridgeProvider.overrideWithValue(session),
         clockProvider.overrideWithValue(FixedClock(DateTime(2026, 7, 5))),
         vaultEntriesProvider.overrideWith(
-          () => FakeVaultNotifier([...seed.cast()]),
+          () => writeFails
+              ? _FailingVaultNotifier([...seed.cast()])
+              : FakeVaultNotifier([...seed.cast()]),
         ),
       ],
     );
     addTearDown(container.dispose);
-    container.read(fixTargetProvider.notifier).state = fix;
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
@@ -43,7 +50,8 @@ void main() {
   testWidgets('a new login is saved and the screen closes', (tester) async {
     final (bridge, container) = await pump(
       tester,
-      const CapturedLogin(username: 'ada', password: 'pw', host: 'a.com'),
+      const CapturedLogin(
+          sourceName: 'a.com', username: 'ada', password: 'pw', host: 'a.com'),
       const [],
     );
     expect(find.text('Save password to Vaultly?'), findsOneWidget);
@@ -68,7 +76,8 @@ void main() {
     );
     final (bridge, container) = await pump(
       tester,
-      const CapturedLogin(username: 'ada', password: 'new', host: 'a.com'),
+      const CapturedLogin(
+          sourceName: 'a.com', username: 'ada', password: 'new', host: 'a.com'),
       [entry],
     );
     expect(find.text('Update A?'), findsOneWidget);
@@ -90,7 +99,11 @@ void main() {
     );
     final (bridge, container) = await pump(
       tester,
-      const CapturedLogin(username: 'ada', password: 'same', host: 'a.com'),
+      const CapturedLogin(
+          sourceName: 'a.com',
+          username: 'ada',
+          password: 'same',
+          host: 'a.com'),
       [entry],
     );
     expect(find.text('Already saved'), findsOneWidget);
@@ -104,7 +117,8 @@ void main() {
   testWidgets('Not now leaves the vault untouched', (tester) async {
     final (bridge, container) = await pump(
       tester,
-      const CapturedLogin(username: 'ada', password: 'pw', host: 'a.com'),
+      const CapturedLogin(
+          sourceName: 'a.com', username: 'ada', password: 'pw', host: 'a.com'),
       const [],
     );
     await tester.tap(find.text('Not now'));
@@ -113,20 +127,22 @@ void main() {
     expect(container.read(vaultEntriesProvider).requireValue, isEmpty);
   });
 
-  testWidgets('a fix target sends the new password to that entry', (
+  testWidgets('a fix sends the new password to that entry and ends', (
     tester,
   ) async {
     final ada = makeEntry(id: 'a', title: 'A', username: 'ada', url: 'a.com');
     final bob = makeEntry(id: 'b', title: 'B', username: 'bob', url: 'a.com');
+    session.fixEntryId = 'b';
     final (_, container) = await pump(
       tester,
-      const CapturedLogin(username: 'ada', password: 'new', host: 'a.com'),
-      [ada, bob],
-      fix: FixTarget(
-        entryId: 'b',
+      const CapturedLogin(
+        sourceName: 'a.com',
+        username: '',
+        password: 'new',
         host: 'a.com',
-        expiresAt: DateTime(2026, 7, 5, 0, 10),
+        fixEntryId: 'b',
       ),
+      [ada, bob],
     );
     expect(find.text('Update B?'), findsOneWidget);
     await tester.tap(find.text('Update'));
@@ -135,21 +151,52 @@ void main() {
     final entries = container.read(vaultEntriesProvider).requireValue;
     expect(entries.firstWhere((e) => e.id == 'b').password, 'new');
     expect(entries.firstWhere((e) => e.id == 'a').password, ada.password);
+    expect(session.fixEntryId, isNull);
   });
 
-  testWidgets('an expired fix target is ignored', (tester) async {
+  testWidgets('a login without a fix on two accounts is saved as new', (
+    tester,
+  ) async {
     final ada = makeEntry(id: 'a', title: 'A', username: 'ada', url: 'a.com');
     final bob = makeEntry(id: 'b', title: 'B', username: 'bob', url: 'a.com');
     await pump(
       tester,
-      const CapturedLogin(username: 'zed', password: 'new', host: 'a.com'),
+      const CapturedLogin(
+          sourceName: 'a.com', username: '', password: 'new', host: 'a.com'),
       [ada, bob],
-      fix: FixTarget(
-        entryId: 'b',
-        host: 'a.com',
-        expiresAt: DateTime(2026, 7, 4),
-      ),
     );
     expect(find.text('Save password to Vaultly?'), findsOneWidget);
   });
+
+  testWidgets('a failed write says so and leaves the screen usable', (
+    tester,
+  ) async {
+    final (bridge, _) = await pump(
+      tester,
+      const CapturedLogin(
+        sourceName: 'a.com',
+        username: 'ada',
+        password: 'pw',
+        host: 'a.com',
+      ),
+      [],
+      writeFails: true,
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Not saved'), findsOneWidget);
+    expect(bridge.finishedSaves, isEmpty);
+    await tester.tap(find.text('Not now').last);
+    await tester.pump();
+    expect(bridge.finishedSaves, [null]);
+  });
+}
+
+final class _FailingVaultNotifier extends FakeVaultNotifier {
+  _FailingVaultNotifier(super.seed);
+
+  @override
+  Future<void> commit(List<VaultEntry> entries) async =>
+      throw const FileSystemException('disk full');
 }
