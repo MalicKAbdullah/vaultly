@@ -89,10 +89,12 @@ class FormParserTest {
     }
 
     @Test
-    fun `keywords count as whole words`() {
+    fun `a field is never classified by its name`() {
+        // `user_name` and `pin` declare no hint, autocomplete or type.
         val form = parse("keyword_only_login")
-        assertEquals(listOf("user_name"), form.usernameLabels())
-        assertEquals(listOf("pin"), form.passwordLabels())
+        assertEquals(emptyList<String>(), form.usernameLabels())
+        assertEquals(emptyList<String>(), form.passwordLabels())
+        assertFalse(form.isFillable)
     }
 
     @Test
@@ -109,15 +111,6 @@ class FormParserTest {
     }
 
     @Test
-    fun `words split on punctuation, camelCase and digits`() {
-        assertEquals(listOf("shipping", "address"), FormParser.words("shipping_address"))
-        assertEquals(listOf("user", "name", "2"), FormParser.words("userName2"))
-        assertEquals(listOf("identifier", "id"), FormParser.words("identifierId"))
-        assertEquals(listOf("enter", "your", "password"), FormParser.words("Enter your password"))
-        assertEquals(emptyList<String>(), FormParser.words(null))
-    }
-
-    @Test
     fun `one-time-code autocomplete is a code field, not a password`() {
         val form = parse("otp_autocomplete")
         assertEquals(listOf("pin"), form.codes.map { it.label })
@@ -125,13 +118,14 @@ class FormParserTest {
     }
 
     @Test
-    fun `verification code by name is a code field`() {
-        assertEquals(1, parse("otp_by_name").codes.size)
+    fun `a code field named but not declared is not a code field`() {
+        assertEquals(0, parse("otp_by_name").codes.size)
+        assertEquals(0, parse("otp_boxes").codes.size)
     }
 
     @Test
-    fun `a row of one-character boxes is a code in order`() {
-        assertEquals(listOf("d0", "d1", "d2", "d3", "d4", "d5"), parse("otp_boxes").codes.map { it.label })
+    fun `boxes declared one-time-code are a code in order`() {
+        assertEquals(listOf("d0", "d1", "d2", "d3", "d4", "d5"), parse("otp_boxes_tagged").codes.map { it.label })
     }
 
     @Test
