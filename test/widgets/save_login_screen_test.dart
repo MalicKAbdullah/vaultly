@@ -1,9 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaultkey/src/core/di.dart';
 import 'package:vaultkey/src/core/interfaces/autofill_bridge.dart';
 import 'package:vaultkey/src/features/autofill/screens/save_login_screen.dart';
+import 'package:vaultkey/src/features/vault/models/vault_entry.dart';
 import 'package:vaultkey/src/features/vault/providers/vault_providers.dart';
 
 import '../fakes/fakes.dart';
@@ -16,8 +19,9 @@ void main() {
   Future<(FakeAutofillBridge, ProviderContainer)> pump(
     WidgetTester tester,
     CapturedLogin login,
-    List seed,
-  ) async {
+    List seed, {
+    bool writeFails = false,
+  }) async {
     final bridge = FakeAutofillBridge()..save = login;
     final container = ProviderContainer(
       overrides: [
@@ -25,7 +29,9 @@ void main() {
         fillSessionBridgeProvider.overrideWithValue(session),
         clockProvider.overrideWithValue(FixedClock(DateTime(2026, 7, 5))),
         vaultEntriesProvider.overrideWith(
-          () => FakeVaultNotifier([...seed.cast()]),
+          () => writeFails
+              ? _FailingVaultNotifier([...seed.cast()])
+              : FakeVaultNotifier([...seed.cast()]),
         ),
       ],
     );
@@ -161,4 +167,36 @@ void main() {
     );
     expect(find.text('Save password to Vaultly?'), findsOneWidget);
   });
+
+  testWidgets('a failed write says so and leaves the screen usable', (
+    tester,
+  ) async {
+    final (bridge, _) = await pump(
+      tester,
+      const CapturedLogin(
+        sourceName: 'a.com',
+        username: 'ada',
+        password: 'pw',
+        host: 'a.com',
+      ),
+      [],
+      writeFails: true,
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Not saved'), findsOneWidget);
+    expect(bridge.finishedSaves, isEmpty);
+    await tester.tap(find.text('Not now').last);
+    await tester.pump();
+    expect(bridge.finishedSaves, [null]);
+  });
+}
+
+final class _FailingVaultNotifier extends FakeVaultNotifier {
+  _FailingVaultNotifier(super.seed);
+
+  @override
+  Future<void> commit(List<VaultEntry> entries) async =>
+      throw const FileSystemException('disk full');
 }

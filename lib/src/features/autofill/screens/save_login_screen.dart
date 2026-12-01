@@ -44,11 +44,24 @@ class LoginCaptureView extends ConsumerStatefulWidget {
 
 class _LoginCaptureViewState extends ConsumerState<LoginCaptureView> {
   bool _busy = false;
+  String? _error;
 
   Future<void> _run(Future<void> Function() action, String message) async {
     if (_busy) return;
-    setState(() => _busy = true);
-    await action();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await action();
+    } on Exception catch (e) {
+      // The vault file was not written, so nothing changed: say so and let
+      // the user try again or leave.
+      if (mounted) setState(() => _error = 'Vaultly could not save this. $e');
+      return;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
     await widget.onFinish(message);
   }
 
@@ -105,6 +118,14 @@ class _LoginCaptureViewState extends ConsumerState<LoginCaptureView> {
                   const AppListRow(title: 'Password', subtitle: '••••••••'),
                 ],
               ),
+              if (_error case final error?) ...[
+                const SizedBox(height: AppSpacing.lg),
+                AppBanner(
+                  kind: BannerKind.error,
+                  title: 'Not saved',
+                  message: error,
+                ),
+              ],
               const Spacer(),
               if (action != null) ...[
                 VaultButton(
