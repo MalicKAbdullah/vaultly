@@ -119,7 +119,7 @@ class VaultlyAutofillService : AutofillService() {
         if (parsed.kind != FormKind.LOGIN) return respondWithSection(parsed, target)
         // The parser only returns text fields, which all have an autofill id.
         val usernameIds = ArrayList(parsed.usernames.map { it.autofillId!! })
-        val passwordIds = ArrayList(parsed.passwords.map { it.autofillId!! })
+        val passwordIds = ArrayList(parsed.currentPasswords.map { it.autofillId!! })
         val codeIds = ArrayList(parsed.codes.map { it.autofillId!! })
         val codeOnly = usernameIds.isEmpty() && passwordIds.isEmpty()
 
@@ -163,10 +163,10 @@ class VaultlyAutofillService : AutofillService() {
         )
         // Offer to save what the user submits on a login page (Android 9+, where
         // the save request can hand back an activity to run).
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && passwordIds.isNotEmpty()) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && parsed.passwords.isNotEmpty()) {
             val save = SaveInfo.Builder(
                 SaveInfo.SAVE_DATA_TYPE_USERNAME or SaveInfo.SAVE_DATA_TYPE_PASSWORD,
-                passwordIds.toTypedArray(),
+                parsed.passwords.map { it.autofillId!! }.toTypedArray(),
             ).setFlags(SaveInfo.FLAG_SAVE_ON_ALL_VIEWS_INVISIBLE)
             if (usernameIds.isNotEmpty()) save.setOptionalIds(usernameIds.toTypedArray())
             response.setSaveInfo(save.build())
@@ -227,8 +227,7 @@ class VaultlyAutofillService : AutofillService() {
         val clientPackage = structure.activityComponent.packageName
         if (clientPackage == packageName) return null
         val parsed = FormParser.parse(ViewFieldNode.roots(structure))
-        val password = parsed.passwords.firstNotNullOfOrNull { it.enteredText?.takeIf(String::isNotEmpty) }
-            ?: return null
+        val password = parsed.submittedPassword { it.enteredText } ?: return null
         val username = parsed.usernames.firstNotNullOfOrNull { it.enteredText?.takeIf(String::isNotEmpty) }.orEmpty()
         val target = RequestTarget.resolve(
             packageName = clientPackage,

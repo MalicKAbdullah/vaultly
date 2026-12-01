@@ -177,4 +177,40 @@ class FormParserTest {
     fun `an email field alone is not an address form`() {
         assertEquals(FormKind.LOGIN, parse("otp_by_name").kind)
     }
+
+    @Test
+    fun `a change form fills only the current password`() {
+        val form = parse("change_password")
+        assertEquals(listOf("current_password", "new_password", "confirm_password"), form.passwordLabels())
+        assertEquals(listOf("current_password"), form.currentPasswords.map { it.label })
+    }
+
+    @Test
+    fun `a change form submits the new password`() {
+        val form = parse("change_password")
+        val typed = mapOf("current_password" to "old", "new_password" to "fresh", "confirm_password" to "fresh")
+        assertEquals("fresh", form.submittedPassword { typed[it.label] })
+    }
+
+    @Test
+    fun `a change form without autocomplete still submits the new password`() {
+        val form = parse("change_password_untagged")
+        val typed = mapOf("user[old_password]" to "old", "user[password]" to "fresh", "user[password_confirmation]" to "fresh")
+        assertEquals("fresh", form.submittedPassword { typed[it.label] })
+    }
+
+    @Test
+    fun `a sign-up form, all new, takes the password in every field`() {
+        val form = parse("signup")
+        assertEquals(form.passwordLabels(), form.currentPasswords.map { it.label })
+        val typed = mapOf("new_password" to "pw", "confirm_password" to "pw")
+        assertEquals("pw", form.submittedPassword { typed[it.label] })
+    }
+
+    @Test
+    fun `a login form submits its one password`() {
+        val form = parse("github_login")
+        assertEquals(form.passwordLabels(), form.currentPasswords.map { it.label })
+        assertEquals("pw", form.submittedPassword { if (it.label == "password") "pw" else null })
+    }
 }

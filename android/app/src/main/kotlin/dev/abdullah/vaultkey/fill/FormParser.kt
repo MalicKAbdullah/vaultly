@@ -11,7 +11,28 @@ class ParsedForm<N>(
     val codes: List<N> = emptyList(),
     val card: Map<CardField, N> = emptyMap(),
     val address: Map<AddressField, N> = emptyMap(),
+    /** The [passwords] marked as a new password (a sign-up, or a change form's new and confirm fields). */
+    val newPasswords: List<N> = emptyList(),
 ) {
+    /**
+     * The password fields that take the saved password. On a change form
+     * that is the current-password field alone; when every field is marked
+     * new (a sign-up, or a login page that misuses the mark) nothing tells
+     * them apart, and all of them take it.
+     */
+    val currentPasswords: List<N>
+        get() = if (newPasswords.size < passwords.size) passwords - newPasswords.toSet() else passwords
+
+    /**
+     * The password the user submitted, read with [text]. On a change form
+     * that is the new password: the last filled field marked new, else the
+     * last filled password field, since new and confirm come after current.
+     */
+    fun submittedPassword(text: (N) -> String?): String? {
+        fun lastFilled(fields: List<N>) = fields.asReversed().firstNotNullOfOrNull { f -> text(f)?.takeIf(String::isNotEmpty) }
+        return lastFilled(newPasswords) ?: lastFilled(passwords)
+    }
+
     /**
      * A form is a card form when it names a card number, a login when it has
      * a password, an address form when it names at least two address fields
@@ -60,6 +81,11 @@ object FormParser {
 
     private val codeWords = setOf("otp", "totp", "2fa", "mfa", "tfa")
 
+    /** `View.AUTOFILL_HINT_NEW_PASSWORD`. */
+    private const val HINT_NEW_PASSWORD = "newPassword"
+    private val chromeNewPasswordTypes = setOf("NEW_PASSWORD", "ACCOUNT_CREATION_PASSWORD", "CONFIRMATION_PASSWORD")
+    private val newPasswordWords = setOf("new", "confirm", "confirmation", "repeat", "retype")
+
     /** `verification code`, `security code`, `authenticator code`: `code` beside one of these. */
     private val codeQualifiers = setOf("verification", "verify", "security", "authenticator", "authentication")
     private val CHROME_TYPE_KEYS = listOf("ua-autofill-hints", "computed-autofill-hints")
@@ -72,6 +98,7 @@ object FormParser {
     fun <N : FieldNode<N>> parse(roots: List<N>): ParsedForm<N> {
         val usernames = ArrayList<N>()
         val passwords = ArrayList<N>()
+        val newPasswords = ArrayList<N>()
         val codes = ArrayList<N>()
         val card = LinkedHashMap<CardField, N>()
         val address = LinkedHashMap<AddressField, N>()
@@ -97,7 +124,10 @@ object FormParser {
                     // and fill the password into a field the page submits
                     // with the email. A hidden username stays: later steps
                     // carry one to name the account.
-                    Kind.PASSWORD -> if (shown) passwords.add(node)
+                    Kind.PASSWORD -> if (shown) {
+                        passwords.add(node)
+                        if (isNewPassword(node, attributes)) newPasswords.add(node)
+                    }
                     Kind.USERNAME -> usernames.add(node)
                     Kind.CODE -> codes.add(node)
                     null -> Unit
@@ -107,7 +137,7 @@ object FormParser {
             if (codes.isEmpty()) codes.addAll(digitBoxes(node))
         }
         roots.forEach { visit(it, ancestorsShown = true) }
-        return ParsedForm(usernames, passwords, webDomain, codes, card, address)
+        return ParsedForm(usernames, passwords, webDomain, codes, card, address, newPasswords)
     }
 
     /** `getWebDomain()` is documented as a bare host; scheme, port and path are stripped all the same. */
@@ -175,6 +205,26 @@ object FormParser {
         if (words.any { it in passwordWords }) return Kind.PASSWORD
         if (words.any { it in usernameWords }) return Kind.USERNAME
         return null
+    }
+
+    /**
+     * A password field for a password being set: the app's `newPassword`
+     * hint, HTML `autocomplete="new-password"`, Chrome's derived type, or
+     * words like "new" and "confirm" in its name or hint.
+     */
+    private fun isNewPassword(node: FieldNode<*>, attributes: Map<String, String>): Boolean {
+        if (node.autofillHints.any { it.equals(HINT_NEW_PASSWORD, ignoreCase = true) || it.equals("new-password", ignoreCase = true) }) {
+            return true
+        }
+        if ("new-password" in attributes["autocomplete"].orEmpty().lowercase().split(' ')) return true
+        if (CHROME_TYPE_KEYS.any { key -> attributes[key].orEmpty().split(' ', ',').any { it in chromeNewPasswordTypes } }) return true
+        val words = buildSet {
+            addAll(words(node.hint))
+            addAll(words(node.idEntry))
+            addAll(words(attributes["name"]))
+            addAll(words(attributes["id"]))
+        }
+        return words.any { it in newPasswordWords }
     }
 
     private fun classifyHtml(attributes: Map<String, String>): Kind? {
