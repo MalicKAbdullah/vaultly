@@ -130,13 +130,10 @@ class VaultlyAutofillService : AutofillService() {
         // from the master password.
         val biometric = VaultKeyWrap(this).hasWrappedKey()
         val session = FillSession.current(target)?.takeIf { codeIds.isEmpty() || it.totp != null }
-        // The full-app flow cannot answer a code page, so without a
-        // fingerprint key or a live session there is nothing to offer.
-        if (codeOnly && !biometric && session == null) return null
         val unlockIntent = if (biometric) {
             FillRequestIntents.put(Intent(this, FillUnlockActivity::class.java), target, usernameIds, passwordIds, codeIds)
         } else {
-            FillRequestIntents.mainActivity(this, target, usernameIds, passwordIds)
+            FillRequestIntents.mainActivity(this, target, usernameIds, passwordIds, codeIds)
         }
         val ids = usernameIds + passwordIds + codeIds
         val response = FillResponse.Builder()

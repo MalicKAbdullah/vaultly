@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:vaultkey/src/core/di.dart';
+import 'package:vaultkey/src/core/interfaces/totp_arguments.dart';
 import 'package:vaultkey/src/features/health/services/change_password_url.dart';
 import 'package:vaultkey/src/features/vault/models/vault_entry.dart';
 
@@ -22,14 +23,7 @@ Future<bool> startFix(WidgetRef ref, VaultEntry entry) async {
     username: entry.username,
     password: entry.password,
     url: entry.url,
-    totp: totp == null
-        ? null
-        : {
-            'secret': totp.secret,
-            'algorithm': totp.algorithm.label,
-            'digits': totp.digits,
-            'period': totp.period,
-          },
+    totp: totp == null ? null : totpArguments(totp),
   );
   await bridge.startFix(entryId: entry.id, url: entry.url);
   await launchUrl(url, mode: LaunchMode.externalApplication);

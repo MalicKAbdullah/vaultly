@@ -230,7 +230,7 @@ class FillUnlockActivity : FragmentActivity() {
     private fun openFullApp() {
         if (done) return
         done = true
-        val main = FillRequestIntents.mainActivity(this, target, usernameIds, passwordIds)
+        val main = FillRequestIntents.mainActivity(this, target, usernameIds, passwordIds, codeIds)
         main.addFlags(Intent.FLAG_ACTIVITY_FORWARD_RESULT)
         startActivity(main)
         finish()

@@ -186,7 +186,7 @@ final class FakeAutofillBridge implements IAutofillBridge {
   bool supported;
   bool enabled;
 
-  ({String username, String password, String label})? completed;
+  ({String username, String password, Map<String, Object>? totp})? completed;
   bool cancelled = false;
   int openSettingsCalls = 0;
 
@@ -197,9 +197,9 @@ final class FakeAutofillBridge implements IAutofillBridge {
   Future<bool> complete({
     required String username,
     required String password,
-    required String label,
+    required Map<String, Object>? totp,
   }) async {
-    completed = (username: username, password: password, label: label);
+    completed = (username: username, password: password, totp: totp);
     return true;
   }
 

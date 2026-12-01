@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:vaultkey/src/core/di.dart';
+import 'package:vaultkey/src/core/interfaces/totp_arguments.dart';
 import 'package:vaultkey/src/core/router/app_router.dart';
 import 'package:vaultkey/src/core/ui/vault_ui.dart';
 import 'package:vaultkey/src/features/generator/widgets/strength_meter.dart';
@@ -51,14 +52,7 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
           username: entry.username,
           password: entry.password,
           url: entry.url,
-          totp: totp == null
-              ? null
-              : {
-                  'secret': totp.secret,
-                  'algorithm': totp.algorithm.label,
-                  'digits': totp.digits,
-                  'period': totp.period,
-                },
+          totp: totp == null ? null : totpArguments(totp),
         );
     _readyTimer?.cancel();
     _readyTimer = Timer(const Duration(minutes: 2), () {
