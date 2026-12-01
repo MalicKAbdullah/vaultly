@@ -127,6 +127,7 @@ class MainActivity : FlutterFragmentActivity() {
             "password" to String(capture.password),
             "host" to capture.host,
             "package" to capture.packageName,
+            "sourceName" to capture.sourceName,
             "fixEntryId" to capture.fixEntryId,
         )
     }

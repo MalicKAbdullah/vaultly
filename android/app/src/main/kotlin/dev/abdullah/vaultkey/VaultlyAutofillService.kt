@@ -17,6 +17,7 @@ import android.app.PendingIntent
 import android.service.autofill.SaveRequest
 import android.util.Log
 import androidx.annotation.RequiresApi
+import dev.abdullah.vaultkey.fill.AppLabel
 import dev.abdullah.vaultkey.fill.AppSigners
 import dev.abdullah.vaultkey.fill.BrowserAllowlist
 import dev.abdullah.vaultkey.fill.DatasetFactory
@@ -241,6 +242,10 @@ class VaultlyAutofillService : AutofillService() {
             password.toCharArray(),
             host = (target as? RequestTarget.Web)?.host,
             packageName = (target as? RequestTarget.App)?.packageName,
+            sourceName = when (target) {
+                is RequestTarget.Web -> target.host
+                is RequestTarget.App -> AppLabel.of(this, target.packageName)
+            },
             fixEntryId = FixTarget.entryFor(target),
         )
     }

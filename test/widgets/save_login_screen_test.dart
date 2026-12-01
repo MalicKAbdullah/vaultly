@@ -44,7 +44,8 @@ void main() {
   testWidgets('a new login is saved and the screen closes', (tester) async {
     final (bridge, container) = await pump(
       tester,
-      const CapturedLogin(username: 'ada', password: 'pw', host: 'a.com'),
+      const CapturedLogin(
+          sourceName: 'a.com', username: 'ada', password: 'pw', host: 'a.com'),
       const [],
     );
     expect(find.text('Save password to Vaultly?'), findsOneWidget);
@@ -69,7 +70,8 @@ void main() {
     );
     final (bridge, container) = await pump(
       tester,
-      const CapturedLogin(username: 'ada', password: 'new', host: 'a.com'),
+      const CapturedLogin(
+          sourceName: 'a.com', username: 'ada', password: 'new', host: 'a.com'),
       [entry],
     );
     expect(find.text('Update A?'), findsOneWidget);
@@ -91,7 +93,11 @@ void main() {
     );
     final (bridge, container) = await pump(
       tester,
-      const CapturedLogin(username: 'ada', password: 'same', host: 'a.com'),
+      const CapturedLogin(
+          sourceName: 'a.com',
+          username: 'ada',
+          password: 'same',
+          host: 'a.com'),
       [entry],
     );
     expect(find.text('Already saved'), findsOneWidget);
@@ -105,7 +111,8 @@ void main() {
   testWidgets('Not now leaves the vault untouched', (tester) async {
     final (bridge, container) = await pump(
       tester,
-      const CapturedLogin(username: 'ada', password: 'pw', host: 'a.com'),
+      const CapturedLogin(
+          sourceName: 'a.com', username: 'ada', password: 'pw', host: 'a.com'),
       const [],
     );
     await tester.tap(find.text('Not now'));
@@ -123,6 +130,7 @@ void main() {
     final (_, container) = await pump(
       tester,
       const CapturedLogin(
+        sourceName: 'a.com',
         username: '',
         password: 'new',
         host: 'a.com',
@@ -147,7 +155,8 @@ void main() {
     final bob = makeEntry(id: 'b', title: 'B', username: 'bob', url: 'a.com');
     await pump(
       tester,
-      const CapturedLogin(username: '', password: 'new', host: 'a.com'),
+      const CapturedLogin(
+          sourceName: 'a.com', username: '', password: 'new', host: 'a.com'),
       [ada, bob],
     );
     expect(find.text('Save password to Vaultly?'), findsOneWidget);

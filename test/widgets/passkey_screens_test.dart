@@ -72,6 +72,7 @@ void main() {
           username: 'ada',
           password: 'pw',
           domain: 'example.org',
+          sourceName: 'example.org',
         ),
       );
       expect(find.text('Save password to Vaultly?'), findsOneWidget);
@@ -91,6 +92,7 @@ void main() {
           username: 'ada',
           password: 'pw',
           package: 'com.example.shop',
+          sourceName: 'Shop',
         ),
       );
       await tester.tap(find.text('Not now'));

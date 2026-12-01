@@ -197,6 +197,10 @@ class CredentialRequestSession(private val activity: Activity) {
             "password" to call.password,
             "domain" to (who as? CredentialCaller.Web)?.host,
             "package" to (who as? CredentialCaller.App)?.packageName,
+            "sourceName" to when (who) {
+                is CredentialCaller.Web -> who.host
+                is CredentialCaller.App -> dev.abdullah.vaultkey.fill.AppLabel.of(activity, who.packageName)
+            },
         )
     }
 

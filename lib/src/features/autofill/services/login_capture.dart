@@ -63,7 +63,7 @@ abstract final class LoginCapture {
     if (username.isEmpty && candidates.length == 1) {
       return _compare(candidates.single, login.password);
     }
-    return SaveNew(title: _title(login), url: login.host ?? '');
+    return SaveNew(title: login.sourceName, url: login.host ?? '');
   }
 
   static bool _sameAccount(VaultEntry entry, CapturedLogin login) {
@@ -77,30 +77,4 @@ abstract final class LoginCapture {
 
   static CaptureDecision _compare(VaultEntry entry, String password) =>
       entry.password == password ? AlreadySaved(entry) : UpdatePassword(entry);
-
-  static String _title(CapturedLogin login) {
-    final host = login.host;
-    if (host != null) return host;
-    final package = login.package ?? '';
-    const generic = {
-      'com',
-      'org',
-      'net',
-      'io',
-      'co',
-      'app',
-      'apps',
-      'android',
-      'mobile',
-      'client',
-      'beta',
-      'free',
-      'main',
-      'www',
-    };
-    final parts =
-        package.split('.').where((p) => p.length >= 3 && !generic.contains(p));
-    final name = parts.isEmpty ? package : parts.last;
-    return name.isEmpty ? 'Login' : name[0].toUpperCase() + name.substring(1);
-  }
 }

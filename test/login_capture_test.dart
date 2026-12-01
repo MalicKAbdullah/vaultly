@@ -21,6 +21,7 @@ void main() {
     url: 'github.com',
   );
   const web = CapturedLogin(
+    sourceName: 'github.com',
     username: 'ada',
     password: 'new',
     host: 'github.com',
@@ -30,6 +31,7 @@ void main() {
     final d = LoginCapture.decide(
         [github],
         const CapturedLogin(
+          sourceName: 'github.com',
           username: 'ADA',
           password: 'old',
           host: 'github.com',
@@ -45,7 +47,11 @@ void main() {
   test('another account on the same site is saved as new', () {
     final d = LoginCapture.decide(
       [github],
-      const CapturedLogin(username: 'bob', password: 'p', host: 'github.com'),
+      const CapturedLogin(
+          sourceName: 'github.com',
+          username: 'bob',
+          password: 'p',
+          host: 'github.com'),
     );
     expect(d, isA<SaveNew>());
     expect((d as SaveNew).title, 'github.com');
@@ -55,12 +61,20 @@ void main() {
   test('a password-only step belongs to the only entry there is', () {
     final d = LoginCapture.decide(
       [github],
-      const CapturedLogin(username: '', password: 'new', host: 'github.com'),
+      const CapturedLogin(
+          sourceName: 'github.com',
+          username: '',
+          password: 'new',
+          host: 'github.com'),
     );
     expect((d as UpdatePassword).entry.id, 'gh');
     final two = LoginCapture.decide(
       [github, work],
-      const CapturedLogin(username: '', password: 'new', host: 'github.com'),
+      const CapturedLogin(
+          sourceName: 'github.com',
+          username: '',
+          password: 'new',
+          host: 'github.com'),
     );
     expect(two, isA<SaveNew>());
   });
@@ -87,6 +101,7 @@ void main() {
     final d = LoginCapture.decide(
       [github, work],
       const CapturedLogin(
+        sourceName: 'github.com',
         username: '',
         password: 'new',
         host: 'github.com',
@@ -100,6 +115,7 @@ void main() {
     final d = LoginCapture.decide(
       [github, work],
       CapturedLogin(
+        sourceName: 'github.com',
         username: github.username,
         password: 'new',
         host: 'github.com',
@@ -109,16 +125,17 @@ void main() {
     expect((d as UpdatePassword).entry.id, github.id);
   });
 
-  test('an app is saved under a name taken from its package', () {
+  test('an app is saved under the name the app shows', () {
     final d = LoginCapture.decide(
       const [],
       const CapturedLogin(
+        sourceName: 'ShopFast',
         username: 'u',
         password: 'p',
         package: 'com.example.shopfast',
       ),
     );
-    expect((d as SaveNew).title, 'Shopfast');
+    expect((d as SaveNew).title, 'ShopFast');
     expect(d.url, '');
   });
 }

@@ -84,7 +84,7 @@ class FillUnlockActivity : FragmentActivity() {
         }
         targetLabel = when (target) {
             is RequestTarget.Web -> (target as RequestTarget.Web).host
-            is RequestTarget.App -> appLabel((target as RequestTarget.App).packageName)
+            is RequestTarget.App -> AppLabel.of(this, (target as RequestTarget.App).packageName)
         }
         showSheet()
         unlockWithFingerprint()
@@ -404,14 +404,6 @@ class FillUnlockActivity : FragmentActivity() {
             setOnClickListener { fill(record, remember = false, keepReady = false) }
         })
     }
-
-    private fun appLabel(packageName: String): String =
-        try {
-            packageManager.getApplicationLabel(packageManager.getApplicationInfo(packageName, 0)).toString()
-        } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
-            // The app is gone or hidden from us; its package name still names it.
-            packageName
-        }
 
     override fun onDestroy() {
         records = emptyList()

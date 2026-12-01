@@ -61,7 +61,7 @@ class _LoginCaptureViewState extends ConsumerState<LoginCaptureView> {
       return const Scaffold(body: SizedBox.shrink());
     }
     final decision = LoginCapture.decide(entries, login);
-    final site = login.host ?? login.package ?? 'this app';
+    final site = login.sourceName;
 
     final (String title, String? action, String message) = switch (decision) {
       AlreadySaved() => ('Already saved', null, ''),

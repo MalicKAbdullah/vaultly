@@ -33,10 +33,15 @@ final class CapturedLogin {
   const CapturedLogin({
     required this.username,
     required this.password,
+    required this.sourceName,
     this.host,
     this.package,
     this.fixEntryId,
   });
+
+  /// Where the login was submitted, as the user knows it: the page's host
+  /// or the app's name.
+  final String sourceName;
 
   final String username;
   final String password;
@@ -130,10 +135,11 @@ final class MethodChannelAutofillBridge implements IAutofillBridge {
     final map = await _invoke<Map<Object?, Object?>>('pendingSave');
     if (map == null) return null;
     return CapturedLogin(
-      username: map['username'] as String? ?? '',
+      username: map['username']! as String,
       password: map['password'] as String,
       host: map['host'] as String?,
       package: map['package'] as String?,
+      sourceName: map['sourceName']! as String,
       fixEntryId: map['fixEntryId'] as String?,
     );
   }
