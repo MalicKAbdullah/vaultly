@@ -118,7 +118,7 @@ class VaultlyAutofillService : AutofillService() {
         if (Log.isLoggable(TIMING_TAG, Log.DEBUG)) {
             Log.d(TIMING_TAG, "target is ${target::class.simpleName}")
         }
-        if (parsed.kind != FormKind.LOGIN) return respondWithSection(parsed, target)
+        if (parsed.kind != FormKind.LOGIN) return respondWithSection(request, parsed, target)
         // The parser only returns text fields, which all have an autofill id.
         val usernameIds = ArrayList(parsed.usernames.map { it.autofillId!! })
         val passwordIds = ArrayList(parsed.currentPasswords.map { it.autofillId!! })
@@ -183,7 +183,7 @@ class VaultlyAutofillService : AutofillService() {
      * sheet fills it straight away. The full-app flow cannot answer them,
      * so without a fingerprint key there is nothing to offer.
      */
-    private fun respondWithSection(parsed: ParsedForm<ViewFieldNode>, target: RequestTarget): FillResponse? {
+    private fun respondWithSection(request: FillRequest, parsed: ParsedForm<ViewFieldNode>, target: RequestTarget): FillResponse? {
         if (!VaultKeyWrap(this).hasWrappedKey()) return null
         val roles = ArrayList<String>()
         val ids = ArrayList<AutofillId>()
@@ -197,7 +197,11 @@ class VaultlyAutofillService : AutofillService() {
         )
         FillRequestIntents.putSection(intent, parsed.kind, roles, ids)
         return FillResponse.Builder().addDataset(
-            DatasetFactory.locked(this, "Vaultly", ids, DatasetFactory.authIntent(this, AUTH_REQUEST_CODE, intent)),
+            DatasetFactory.locked(
+                this, "Vaultly", ids, DatasetFactory.authIntent(this, AUTH_REQUEST_CODE, intent),
+                // A keyboard that asked for inline suggestions shows only those.
+                InlineChips.of(this, request)?.takeIf { it.hasRoom(0) }?.chip(0, "Vaultly"),
+            ),
         ).build()
     }
 
