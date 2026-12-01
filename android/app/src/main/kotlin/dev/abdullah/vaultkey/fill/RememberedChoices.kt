@@ -4,13 +4,21 @@ import android.content.Context
 import java.security.MessageDigest
 
 /**
- * The entry the user picked for an exact target, kept on this device. The
- * stored key is a hash of the target and the value a random entry id, so
- * the file names neither a site nor an account. An app's key includes its
- * signing certificate: a repackaged app does not inherit the choice.
+ * The entry last picked for an exact target, kept on this device so the
+ * fill list can put it first. It never fills by itself. The stored key is
+ * a hash of the target and the value a random entry id, so the file names
+ * neither a site nor an account. An app's key includes its signing
+ * certificate: a repackaged app does not inherit it.
  */
 class RememberedChoices(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    init {
+        // Version 1.11.0 filled its stored pick without a list, which could
+        // lock a site to the wrong account; those picks are dropped, not
+        // reinterpreted.
+        context.deleteSharedPreferences(LEGACY_PREFS)
+    }
 
     fun get(target: RequestTarget): String? = prefs.getString(hash(target), null)
 
@@ -18,16 +26,13 @@ class RememberedChoices(context: Context) {
         prefs.edit().putString(hash(target), entryId).apply()
     }
 
-    fun forget(target: RequestTarget) {
-        prefs.edit().remove(hash(target)).apply()
-    }
-
     fun clear() {
         prefs.edit().clear().apply()
     }
 
     companion object {
-        private const val PREFS = "vaultly_remembered_choices"
+        private const val PREFS = "vaultly_last_used"
+        private const val LEGACY_PREFS = "vaultly_remembered_choices"
 
         /** Stable text identity of a target. */
         fun identity(target: RequestTarget): String = when (target) {
