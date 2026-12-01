@@ -37,13 +37,15 @@ class EntryMatcherTest {
     }
 
     @Test
-    fun `an exact match with a sibling-subdomain or title-only rival shows the list`() {
+    fun `a sibling subdomain or a title is not a rival`() {
+        // Sister sites (mail.google.com for Google) are listed by FillPlan
+        // from EquivalentDomains; the matcher itself reads hosts only.
         val entries = listOf(
             record("x", "accounts.google.com"),
             record("y", "mail.google.com", title = "Google"),
             record("z", "", title = "Google"),
         )
-        assertNull(EntryMatcher.confirmed(entries, "accounts.google.com", null))
+        assertEquals("x", EntryMatcher.confirmed(entries, "accounts.google.com", null)?.id)
     }
 
     @Test
@@ -72,5 +74,19 @@ class EntryMatcherTest {
     fun `look-alike hosts are not related`() {
         assertEquals(0, EntryMatcher.score(record("x", "github.com"), "notgithub.com", null))
         assertEquals(EntryMatcher.RELATED_HOST, EntryMatcher.score(record("x", "google.com"), "accounts.google.com", null))
+    }
+
+    @Test
+    fun `a title or a package name never matches by its words`() {
+        assertEquals(0, EntryMatcher.score(record("x", "", title = "GitHub"), "github.com", null))
+        assertEquals(0, EntryMatcher.score(record("x", "github.com", title = "GitHub"), null, "com.github.android"))
+    }
+
+    @Test
+    fun `an app matches the entry saved for its package`() {
+        val entry = record("x", "androidapp://com.example.bank")
+        assertEquals(EntryMatcher.SAME_APP, EntryMatcher.score(entry, null, "com.example.bank"))
+        assertEquals(0, EntryMatcher.score(entry, null, "com.example.bank.clone"))
+        assertEquals(0, EntryMatcher.score(entry, "com.example.bank", null))
     }
 }

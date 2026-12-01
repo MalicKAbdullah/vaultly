@@ -22,8 +22,7 @@
   {
     "domain": "mail.google.com",
     "ranked": [
-      "a3",
-      "a2"
+      "a3"
     ]
   },
   {
@@ -38,21 +37,16 @@
   },
   {
     "package": "com.github.android",
-    "ranked": [
-      "a1"
-    ]
+    "ranked": []
   },
   {
     "package": "com.google.android.gm",
-    "ranked": [
-      "a3",
-      "a2"
-    ]
+    "ranked": []
   },
   {
     "package": "com.example.bank",
     "ranked": [
-      "a4"
+      "a6"
     ]
   },
   {

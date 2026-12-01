@@ -57,6 +57,13 @@ void main() {
     ),
     makeEntry(id: 'a4', title: 'Bank', username: 'u', password: 'p', url: ''),
     storedPasskey(id: 'a5'),
+    makeEntry(
+      id: 'a6',
+      title: 'Bank app',
+      username: 'u',
+      password: 'p',
+      url: 'androidapp://com.example.bank',
+    ),
   ];
 
   File file(String name) => File('$dir/$name');

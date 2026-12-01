@@ -15,7 +15,10 @@ class FillPlanTest {
     private val google = RequestTarget.Web("accounts.google.com", "com.android.chrome")
     private val app = RequestTarget.App("com.example.shop", "AA", null)
 
-    /** Five Google accounts saved under different Google hosts, and one without a website. */
+    /** Google's sister domains, as `EquivalentDomains` expands accounts.google.com. */
+    private val googleSisters = setOf("accounts.google.com", "google.com", "gmail.com", "youtube.com", "googleapis.com")
+
+    /** Four Google accounts saved under different Google hosts, one without a website, and GitHub. */
     private val googleAccounts = listOf(
         record("alice", "https://mail.google.com", title = "Google"),
         record("bob", "https://gmail.com", title = "Google"),
@@ -39,11 +42,12 @@ class FillPlanTest {
 
     @Test
     fun `a last-used account is listed first and never filled alone`() {
-        for (picked in listOf("alice", "carol", "erin")) {
-            val plan = FillPlan.of(googleAccounts, google, picked)
+        for (picked in listOf("alice", "carol", "dave")) {
+            val plan = FillPlan.of(googleAccounts, google, picked, sisterHosts = googleSisters)
             val ranked = (plan as FillPlan.Choose).ranked.map { it.id }
             assertEquals(picked, ranked.first())
-            assertEquals(setOf("alice", "bob", "carol", "dave", "erin"), ranked.toSet())
+            // erin has no website: nothing says it belongs here; search finds it.
+            assertEquals(setOf("alice", "bob", "carol", "dave"), ranked.toSet())
         }
     }
 
@@ -69,14 +73,19 @@ class FillPlanTest {
 
     @Test
     fun `a last-used id that no longer exists changes nothing`() {
-        val plan = FillPlan.of(googleAccounts, google, "gone")
-        assertEquals(5, (plan as FillPlan.Choose).ranked.size)
+        val plan = FillPlan.of(googleAccounts, google, "gone", sisterHosts = googleSisters)
+        assertEquals(4, (plan as FillPlan.Choose).ranked.size)
     }
 
     @Test
     fun `a native app always shows the list, last used first`() {
-        val entries = listOf(record("a", "shop.example.com", title = "Shop"), record("b", "", title = "Shop 2"))
+        val entries = listOf(
+            record("a", "androidapp://com.example.shop", title = "Shop"),
+            record("b", "androidapp://com.example.shop", title = "Shop 2"),
+            record("c", "shop.example.com", title = "Shop"),
+        )
         assertTrue(FillPlan.of(entries, app, null) is FillPlan.Choose)
+        // The site entry is not the app's: an app is matched only by its package.
         assertEquals(listOf("b", "a"), (FillPlan.of(entries, app, "b") as FillPlan.Choose).ranked.map { it.id })
     }
 

@@ -4,50 +4,35 @@ import java.net.URI
 import java.net.URISyntaxException
 
 /**
- * Ranks vault entries against a fill target: a port of Dart's
- * `AutofillMatcher`, held to the same vectors
- * (`test/fixtures/contract/matcher_vectors.json`). A request carries a web
- * [domain] (trusted browsers only) or an app [packageName], never both.
+ * Ranks vault entries against a fill target by what each entry is saved
+ * for, never by its title or by guessing from names: a web [domain]
+ * (trusted browsers only) matches an entry for the same host or a parent or
+ * child of it; an app [packageName] matches an entry saved for that app as
+ * `androidapp://<package>`. A port of Dart's `AutofillMatcher`, held to the
+ * same vectors (`test/fixtures/contract/matcher_vectors.json`). A request
+ * carries a web domain or an app package, never both.
  */
 object EntryMatcher {
 
     const val EXACT_HOST = 100
     const val RELATED_HOST = 80
+    const val SAME_APP = 100
 
-    /** Package segments that carry no identity ("com" in com.github.android). */
-    private val genericSegments = setOf(
-        "com", "org", "net", "io", "co", "de", "uk", "eu", "app", "apps", "android",
-        "mobile", "client", "beta", "free", "main", "www",
-    )
+    /** The URL scheme an entry saved for an Android app carries. */
+    const val APP_SCHEME = "androidapp://"
 
-    /** How well [entry] matches the request. 0 means no signal at all. */
+    /** How well [entry] matches the request. 0 means no match. */
     fun score(entry: VaultRecord, domain: String?, packageName: String?): Int {
-        val host = normalizeHost(domain.orEmpty())
-        val entryHost = normalizeHost(entry.url)
-        val title = entry.title.lowercase()
-
-        var best = 0
-        if (host.isNotEmpty()) {
-            if (entryHost.isNotEmpty()) {
-                if (entryHost == host) {
-                    best = maxOf(best, EXACT_HOST)
-                } else if (host.endsWith(".$entryHost") || entryHost.endsWith(".$host")) {
-                    best = maxOf(best, RELATED_HOST)
-                }
-            }
-            val base = baseLabel(host)
-            if (base.isNotEmpty() && title.contains(base)) best = maxOf(best, 40)
+        if (domain != null) {
+            val host = normalizeHost(domain)
+            val entryHost = normalizeHost(entry.url)
+            if (host.isEmpty() || entryHost.isEmpty()) return 0
+            if (entryHost == host) return EXACT_HOST
+            if (host.endsWith(".$entryHost") || entryHost.endsWith(".$host")) return RELATED_HOST
+            return 0
         }
-
-        val pkg = packageName.orEmpty().lowercase()
-        if (pkg.isNotEmpty()) {
-            for (segment in pkg.split('.')) {
-                if (segment.length < 3 || segment in genericSegments) continue
-                if (entryHost.contains(segment)) best = maxOf(best, 60)
-                if (title.contains(segment)) best = maxOf(best, 40)
-            }
-        }
-        return best
+        if (packageName != null && appPackage(entry.url) == packageName.lowercase()) return SAME_APP
+        return 0
     }
 
     /** Entries that match, best first (ties by title, case-insensitive). */
@@ -76,10 +61,17 @@ object EntryMatcher {
         return only.takeIf { score(it, domain, null) == EXACT_HOST }
     }
 
-    /** Lower-cased host without scheme, path, port, or a leading `www.`. */
+    /** The package of an entry saved for an app, or null for any other URL. */
+    fun appPackage(url: String): String? {
+        val value = url.trim().lowercase()
+        if (!value.startsWith(APP_SCHEME)) return null
+        return value.substring(APP_SCHEME.length).substringBefore('/').ifEmpty { null }
+    }
+
+    /** Lower-cased host without scheme, path, port, or a leading `www.`; empty for an app entry. */
     fun normalizeHost(raw: String): String {
         var value = raw.trim().lowercase()
-        if (value.isEmpty()) return ""
+        if (value.isEmpty() || value.startsWith(APP_SCHEME)) return ""
         if (!value.contains("://")) value = "https://$value"
         val host = try {
             URI(value).host
@@ -87,10 +79,5 @@ object EntryMatcher {
             null
         } ?: return ""
         return host.removePrefix("www.")
-    }
-
-    private fun baseLabel(host: String): String {
-        val parts = host.split('.')
-        return if (parts.size < 2) host else parts[parts.size - 2]
     }
 }

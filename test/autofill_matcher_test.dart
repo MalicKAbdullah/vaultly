@@ -63,28 +63,26 @@ void main() {
       );
     });
 
-    test('title containing the domain base ranks below a host match', () {
+    test('a title never matches, whatever it says', () {
       final byTitle = makeEntry(title: 'GitHub work account', url: '');
-      final byHost = makeEntry(url: 'github.com');
       const request = AutofillFillRequest(domain: 'github.com');
-      final titleScore = AutofillMatcher.score(byTitle, request);
-      final hostScore = AutofillMatcher.score(byHost, request);
-      expect(titleScore, greaterThan(0));
-      expect(hostScore, greaterThan(titleScore));
+      expect(AutofillMatcher.score(byTitle, request), 0);
     });
 
-    test('app package segments match entry url and title', () {
+    test('an app matches only the entry saved for its package', () {
       const request = AutofillFillRequest(package: 'com.github.android');
       expect(
-        AutofillMatcher.score(makeEntry(url: 'github.com'), request),
-        60,
-      );
-      expect(
         AutofillMatcher.score(
-          makeEntry(title: 'GitHub', url: ''),
+          makeEntry(url: 'androidapp://com.github.android'),
           request,
         ),
-        40,
+        AutofillMatcher.sameApp,
+      );
+      // A site or a title is not evidence about an app.
+      expect(AutofillMatcher.score(makeEntry(url: 'github.com'), request), 0);
+      expect(
+        AutofillMatcher.score(makeEntry(title: 'GitHub', url: ''), request),
+        0,
       );
     });
 
@@ -147,7 +145,7 @@ void main() {
         [unrelated, titleOnly, exact],
         const AutofillFillRequest(domain: 'github.com'),
       );
-      expect(ranked.map((e) => e.id), ['1', '2']);
+      expect(ranked.map((e) => e.id), ['1']);
     });
 
     test('ties are broken alphabetically by title', () {

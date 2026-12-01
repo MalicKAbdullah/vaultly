@@ -17,7 +17,7 @@ class VaultFileReaderTest {
     @Test
     fun `the vault Dart encrypted opens with its key`() {
         val records = VaultFileReader.decrypt(encrypted, key)
-        assertEquals(listOf("a1", "a2", "a3", "a4", "a5"), records.map { it.id })
+        assertEquals(listOf("a1", "a2", "a3", "a4", "a5", "a6"), records.map { it.id })
 
         val github = records.first()
         assertEquals("GitHub", github.title)
@@ -28,7 +28,7 @@ class VaultFileReaderTest {
         assertEquals(TotpParams("JBSWY3DPEHPK3PXP", "SHA256", 8, 30), github.totp)
         assertFalse(github.hasPasskey)
 
-        assertTrue(records.last().hasPasskey)
+        assertTrue(records.single { it.id == "a5" }.hasPasskey)
     }
 
     @Test

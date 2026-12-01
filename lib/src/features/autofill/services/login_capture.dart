@@ -47,10 +47,7 @@ abstract final class LoginCapture {
         AutofillFillRequest(domain: login.host, package: login.package);
     final candidates = [
       for (final e in AutofillMatcher.rank(entries, request))
-        if (e.category == EntryCategory.login &&
-            e.passkey == null &&
-            AutofillMatcher.score(e, request) >= _minScore(login))
-          e,
+        if (e.category == EntryCategory.login && e.passkey == null) e,
     ];
     final username = login.username.trim().toLowerCase();
     for (final e in candidates) {
@@ -63,7 +60,7 @@ abstract final class LoginCapture {
     if (username.isEmpty && candidates.length == 1) {
       return _compare(candidates.single, login.password);
     }
-    return SaveNew(title: login.sourceName, url: login.host ?? '');
+    return SaveNew(title: login.sourceName, url: _savedFor(login));
   }
 
   static bool _sameAccount(VaultEntry entry, CapturedLogin login) {
@@ -71,9 +68,17 @@ abstract final class LoginCapture {
     return username.isEmpty || entry.username.trim().toLowerCase() == username;
   }
 
-  /// A web page needs the same site (or a parent or child domain); an app is
-  /// matched by the identity in its package.
-  static int _minScore(CapturedLogin login) => login.host != null ? 80 : 60;
+  /// What a new entry is saved for: the page's host, or the app as
+  /// `androidapp://<package>`, so the matcher finds it there next time.
+  static String _savedFor(CapturedLogin login) => switch ((
+        login.host,
+        login.package,
+      )) {
+        (final String host, _) => host,
+        (null, final String package) => '${AutofillMatcher.appScheme}$package',
+        (null, null) =>
+          throw StateError('A captured login names a site or an app'),
+      };
 
   static CaptureDecision _compare(VaultEntry entry, String password) =>
       entry.password == password ? AlreadySaved(entry) : UpdatePassword(entry);

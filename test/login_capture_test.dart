@@ -136,6 +136,26 @@ void main() {
       ),
     );
     expect((d as SaveNew).title, 'ShopFast');
-    expect(d.url, '');
+    expect(d.url, 'androidapp://com.example.shopfast');
+  });
+
+  test('an app login updates the entry saved for that app', () {
+    final saved = makeEntry(
+      id: 'app',
+      username: 'u',
+      password: 'old',
+      url: 'androidapp://com.example.shopfast',
+    );
+    final site = makeEntry(id: 'site', username: 'u', url: 'shopfast.com');
+    final d = LoginCapture.decide(
+      [site, saved],
+      const CapturedLogin(
+        sourceName: 'ShopFast',
+        username: 'u',
+        password: 'new',
+        package: 'com.example.shopfast',
+      ),
+    );
+    expect((d as UpdatePassword).entry.id, 'app');
   });
 }

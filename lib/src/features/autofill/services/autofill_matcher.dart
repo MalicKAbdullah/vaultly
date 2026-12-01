@@ -1,69 +1,45 @@
 import 'package:vaultkey/src/core/interfaces/autofill_bridge.dart';
 import 'package:vaultkey/src/features/vault/models/vault_entry.dart';
 
-/// Ranks vault entries against an autofill request. All the "which entry
-/// belongs to github.com?" smarts live here in Dart, where they are
-/// unit-tested — the Kotlin side only extracts the domain/package and
-/// decides which of the two the request carries.
+/// Ranks vault entries against an autofill request by what the entry is
+/// saved for, never by its title or by guessing from names:
+///
+/// * a web page matches an entry saved for the same host (100) or for a
+///   parent or child of it (80, `accounts.google.com` and `google.com`);
+/// * an app matches an entry saved for that app as `androidapp://<package>`
+///   (100), the form Vaultly saves app logins under and Bitwarden exports.
+///
+/// Kotlin's `EntryMatcher` holds the same rules, checked against the shared
+/// vectors in `test/fixtures/contract/matcher_vectors.json`.
 abstract final class AutofillMatcher {
-  /// Package prefixes/segments that carry no identity ("com" in
-  /// com.github.android says nothing about GitHub).
-  static const Set<String> _genericSegments = {
-    'com',
-    'org',
-    'net',
-    'io',
-    'co',
-    'de',
-    'uk',
-    'eu',
-    'app',
-    'apps',
-    'android',
-    'mobile',
-    'client',
-    'beta',
-    'free',
-    'main',
-    'www',
-  };
+  static const int exactHost = 100;
+  static const int relatedHost = 80;
+  static const int sameApp = 100;
 
-  /// How well [entry] matches [request]. 0 means "no signal at all".
+  /// The URL scheme an entry saved for an Android app carries.
+  static const String appScheme = 'androidapp://';
+
+  /// How well [entry] matches [request]. 0 means no match.
   static int score(VaultEntry entry, AutofillFillRequest request) {
-    final domain = _normalizeHost(request.domain ?? '');
-    final entryHost = _normalizeHost(entry.url);
-    final title = entry.title.toLowerCase();
-
-    var best = 0;
-    if (domain.isNotEmpty) {
-      if (entryHost.isNotEmpty) {
-        if (entryHost == domain) {
-          best = _max(best, 100);
-        } else if (domain.endsWith('.$entryHost') ||
-            entryHost.endsWith('.$domain')) {
-          // accounts.google.com vs google.com, either direction.
-          best = _max(best, 80);
-        }
+    final domain = request.domain;
+    if (domain != null) {
+      final host = normalizeHost(domain);
+      final entryHost = normalizeHost(entry.url);
+      if (host.isEmpty || entryHost.isEmpty) return 0;
+      if (entryHost == host) return exactHost;
+      if (host.endsWith('.$entryHost') || entryHost.endsWith('.$host')) {
+        return relatedHost;
       }
-      final base = _baseLabel(domain);
-      if (base.isNotEmpty && title.contains(base)) best = _max(best, 40);
+      return 0;
     }
-
-    final package = (request.package ?? '').toLowerCase();
-    if (package.isNotEmpty) {
-      for (final segment in package.split('.')) {
-        if (segment.length < 3 || _genericSegments.contains(segment)) {
-          continue;
-        }
-        if (entryHost.contains(segment)) best = _max(best, 60);
-        if (title.contains(segment)) best = _max(best, 40);
-      }
+    final package = request.package;
+    if (package != null && appPackage(entry.url) == package.toLowerCase()) {
+      return sameApp;
     }
-    return best;
+    return 0;
   }
 
-  /// Entries that match [request], best first (ties by title). Empty when
-  /// nothing matches — callers then fall back to the full list.
+  /// Entries that match [request], best first (ties by title).
   static List<VaultEntry> rank(
     List<VaultEntry> entries,
     AutofillFillRequest request,
@@ -82,26 +58,27 @@ abstract final class AutofillMatcher {
     return [for (final item in scored) item.entry];
   }
 
-  /// Lowercased host without scheme, path, port, or a leading `www.`.
-  static String _normalizeHost(String raw) {
+  /// The package of an entry saved for an app, or null for any other URL.
+  static String? appPackage(String url) {
+    final value = url.trim().toLowerCase();
+    if (!value.startsWith(appScheme)) return null;
+    final package = value.substring(appScheme.length).split('/').first;
+    return package.isEmpty ? null : package;
+  }
+
+  /// Lowercased host without scheme, path, port, or a leading `www.`; empty
+  /// for an app entry or text that is not a URL.
+  static String normalizeHost(String raw) {
     var value = raw.trim().toLowerCase();
-    if (value.isEmpty) return '';
+    if (value.isEmpty || value.startsWith(appScheme)) return '';
     if (!value.contains('://')) value = 'https://$value';
-    String host;
+    final Uri uri;
     try {
-      host = Uri.parse(value).host;
-    } catch (_) {
+      uri = Uri.parse(value);
+    } on FormatException {
       return '';
     }
+    final host = uri.host;
     return host.startsWith('www.') ? host.substring(4) : host;
   }
-
-  /// The identifying label of a host: `accounts.google.com` → `google`.
-  static String _baseLabel(String host) {
-    final parts = host.split('.');
-    if (parts.length < 2) return host;
-    return parts[parts.length - 2];
-  }
-
-  static int _max(int a, int b) => a > b ? a : b;
 }
