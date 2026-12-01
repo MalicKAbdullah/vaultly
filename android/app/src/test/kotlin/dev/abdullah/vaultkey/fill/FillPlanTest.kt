@@ -30,31 +30,31 @@ class FillPlanTest {
 
     @Test
     fun `the only login for the host fills without a list`() {
-        val plan = FillPlan.of(listOf(record("a", "github.com"), record("b", "gitlab.com")), web, null)
+        val plan = FillPlan.of(listOf(record("a", "github.com"), record("b", "gitlab.com")), web, null, null)
         assertEquals("a", (plan as FillPlan.Fill).record.id)
     }
 
     @Test
     fun `two accounts on one host show the list`() {
-        val plan = FillPlan.of(listOf(record("a", "github.com"), record("b", "github.com")), web, null)
+        val plan = FillPlan.of(listOf(record("a", "github.com"), record("b", "github.com")), web, null, null)
         assertEquals(listOf("a", "b"), (plan as FillPlan.Choose).ranked.map { it.id })
     }
 
     @Test
     fun `a last-used account is listed first and never filled alone`() {
-        for (picked in listOf("alice", "carol", "dave")) {
-            val plan = FillPlan.of(googleAccounts, google, picked, sisterHosts = googleSisters)
+        for (picked in listOf("alice", "carol", "erin")) {
+            val plan = FillPlan.of(googleAccounts, google, null, picked, sisterHosts = googleSisters)
             val ranked = (plan as FillPlan.Choose).ranked.map { it.id }
             assertEquals(picked, ranked.first())
-            // erin has no website: nothing says it belongs here; search finds it.
-            assertEquals(setOf("alice", "bob", "carol", "dave"), ranked.toSet())
+            // erin has no website; its title "Google" names the page's host.
+            assertEquals(setOf("alice", "bob", "carol", "dave", "erin"), ranked.toSet())
         }
     }
 
     @Test
     fun `a last-used account on the exact host still lists its rivals`() {
         val entries = listOf(record("a", "github.com"), record("b", "github.com"), record("c", "github.com"))
-        val plan = FillPlan.of(entries, web, "c")
+        val plan = FillPlan.of(entries, web, null, "c")
         assertEquals(listOf("c", "a", "b"), (plan as FillPlan.Choose).ranked.map { it.id })
     }
 
@@ -66,15 +66,15 @@ class FillPlanTest {
             record("gh", "https://github.com", title = "GitHub"),
         )
         val sisters = setOf("accounts.google.com", "google.com", "gmail.com", "youtube.com", "googleapis.com")
-        val plan = FillPlan.of(entries, google, null, sisterHosts = sisters)
+        val plan = FillPlan.of(entries, google, null, null, sisterHosts = sisters)
         assertEquals(listOf("personal", "work"), (plan as FillPlan.Choose).ranked.map { it.id })
-        assertEquals("personal", (FillPlan.of(entries, google, null) as FillPlan.Fill).record.id)
+        assertEquals("personal", (FillPlan.of(entries, google, null, null) as FillPlan.Fill).record.id)
     }
 
     @Test
     fun `a last-used id that no longer exists changes nothing`() {
-        val plan = FillPlan.of(googleAccounts, google, "gone", sisterHosts = googleSisters)
-        assertEquals(4, (plan as FillPlan.Choose).ranked.size)
+        val plan = FillPlan.of(googleAccounts, google, null, "gone", sisterHosts = googleSisters)
+        assertEquals(5, (plan as FillPlan.Choose).ranked.size)
     }
 
     @Test
@@ -84,21 +84,21 @@ class FillPlanTest {
             record("b", "androidapp://com.example.shop", title = "Shop 2"),
             record("c", "shop.example.com", title = "Shop"),
         )
-        assertTrue(FillPlan.of(entries, app, null) is FillPlan.Choose)
-        // The site entry is not the app's: an app is matched only by its package.
-        assertEquals(listOf("b", "a"), (FillPlan.of(entries, app, "b") as FillPlan.Choose).ranked.map { it.id })
+        assertTrue(FillPlan.of(entries, app, "Shop", null) is FillPlan.Choose)
+        // shop.example.com is under example.com, the domain com.example.shop declares.
+        assertEquals(listOf("b", "a", "c"), (FillPlan.of(entries, app, "Shop", "b") as FillPlan.Choose).ranked.map { it.id })
     }
 
     @Test
     fun `an entry with nothing to fill is never offered`() {
-        val plan = FillPlan.of(listOf(record("a", "github.com", user = "", pw = "")), web, null)
+        val plan = FillPlan.of(listOf(record("a", "github.com", user = "", pw = "")), web, null, null)
         assertTrue((plan as FillPlan.Choose).ranked.isEmpty())
     }
 
     @Test
     fun `a pick with no signal for the target is not a match`() {
-        assertFalse(FillPlan.matches(record("z", "other.org"), web))
-        assertTrue(FillPlan.matches(record("a", "github.com"), web))
+        assertFalse(FillPlan.matches(record("z", "other.org"), web, null))
+        assertTrue(FillPlan.matches(record("a", "github.com"), web, null))
     }
 
     @Test

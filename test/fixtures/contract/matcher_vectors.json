@@ -9,20 +9,24 @@
     "domain": "accounts.google.com",
     "ranked": [
       "a2",
-      "a3"
+      "a3",
+      "a7"
     ]
   },
   {
     "domain": "google.com",
     "ranked": [
       "a3",
-      "a2"
+      "a2",
+      "a7"
     ]
   },
   {
     "domain": "mail.google.com",
     "ranked": [
-      "a3"
+      "a3",
+      "a7",
+      "a2"
     ]
   },
   {
@@ -37,17 +41,26 @@
   },
   {
     "package": "com.github.android",
-    "ranked": []
+    "ranked": [
+      "a1"
+    ]
   },
   {
     "package": "com.google.android.gm",
-    "ranked": []
+    "ranked": [
+      "a3",
+      "a2"
+    ]
   },
   {
     "package": "com.example.bank",
     "ranked": [
       "a6"
     ]
+  },
+  {
+    "package": "org.unrelated.app",
+    "ranked": []
   },
   {
     "ranked": []

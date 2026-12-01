@@ -149,7 +149,7 @@ class FillUnlockActivity : FragmentActivity() {
             is RequestTarget.Web -> EquivalentDomains.get(this).expand(t.host)
             is RequestTarget.App -> emptySet()
         }
-        when (val plan = FillPlan.of(records, target, lastUsedId, usernameIds.isEmpty() && passwordIds.isEmpty(), sisterHosts)) {
+        when (val plan = FillPlan.of(records, target, appLabel(), lastUsedId, usernameIds.isEmpty() && passwordIds.isEmpty(), sisterHosts)) {
             is FillPlan.Fill -> fill(plan.record, remember = false, keepReady = true)
             is FillPlan.Choose -> showList(plan.ranked)
         }
@@ -239,6 +239,9 @@ class FillUnlockActivity : FragmentActivity() {
     // The list sheet. Plain views: nothing here may pull in Flutter or AppCompat.
 
     /** The scrim and the empty sheet, shown before the prompt so the user always sees Vaultly. */
+    /** The requesting app's label, null for a web page. */
+    private fun appLabel(): String? = if (target is RequestTarget.App) targetLabel else null
+
     private fun showSheet() {
         val dark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
@@ -396,7 +399,7 @@ class FillUnlockActivity : FragmentActivity() {
 
     private fun pick(record: VaultRecord) {
         if (formKind != FormKind.LOGIN) return fillSection(record)
-        if (FillPlan.matches(record, target)) return fill(record, remember = true, keepReady = true)
+        if (FillPlan.matches(record, target, appLabel())) return fill(record, remember = true, keepReady = true)
         val host = EntryHost.of(record)
         val rows = list ?: return
         rows.removeAllViews()

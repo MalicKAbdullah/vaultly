@@ -25,6 +25,8 @@ sealed class FillPlan {
         fun of(
             records: List<VaultRecord>,
             target: RequestTarget,
+            /** The app's label for an app target, null for a web page. */
+            appLabel: String?,
             lastUsedId: String?,
             needsCode: Boolean = false,
             sisterHosts: Set<String> = emptySet(),
@@ -32,7 +34,7 @@ sealed class FillPlan {
             val domain = (target as? RequestTarget.Web)?.host
             val pkg = (target as? RequestTarget.App)?.packageName
             val fillable = records.filter { canAnswer(it, needsCode) }
-            val ranked = EntryMatcher.rank(fillable, domain, pkg)
+            val ranked = EntryMatcher.rank(fillable, domain, pkg, appLabel)
             val sisters = fillable.filter { it !in ranked && onSisterHost(it, sisterHosts) }
             if (sisters.isEmpty()) EntryMatcher.confirmed(fillable, domain, pkg)?.let { return Fill(it) }
             val (last, rest) = (ranked + sisters).partition { it.id == lastUsedId }
@@ -52,10 +54,10 @@ sealed class FillPlan {
             if (needsCode) record.totp != null else record.username.isNotEmpty() || record.password.isNotEmpty()
 
         /** Whether [record] has any signal for the target; a pick without one is not kept as last used. */
-        fun matches(record: VaultRecord, target: RequestTarget): Boolean {
+        fun matches(record: VaultRecord, target: RequestTarget, appLabel: String?): Boolean {
             val domain = (target as? RequestTarget.Web)?.host
             val pkg = (target as? RequestTarget.App)?.packageName
-            return EntryMatcher.score(record, domain, pkg) > 0
+            return EntryMatcher.score(record, domain, pkg, appLabel) > 0
         }
     }
 }

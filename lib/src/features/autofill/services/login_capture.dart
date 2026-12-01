@@ -47,7 +47,10 @@ abstract final class LoginCapture {
         AutofillFillRequest(domain: login.host, package: login.package);
     final candidates = [
       for (final e in AutofillMatcher.rank(entries, request))
-        if (e.category == EntryCategory.login && e.passkey == null) e,
+        if (e.category == EntryCategory.login &&
+            e.passkey == null &&
+            _savedForTarget(AutofillMatcher.score(e, request), login))
+          e,
     ];
     final username = login.username.trim().toLowerCase();
     for (final e in candidates) {
@@ -67,6 +70,15 @@ abstract final class LoginCapture {
     final username = login.username.trim().toLowerCase();
     return username.isEmpty || entry.username.trim().toLowerCase() == username;
   }
+
+  /// An update needs an entry saved for this page or app: the same host or
+  /// a parent or child, the app's own entry, or the site its package
+  /// declares. A title that only names the site is not enough.
+  static bool _savedForTarget(int score, CapturedLogin login) =>
+      score >=
+      (login.host != null
+          ? AutofillMatcher.relatedHost
+          : AutofillMatcher.packageDomain);
 
   /// What a new entry is saved for: the page's host, or the app as
   /// `androidapp://<package>`, so the matcher finds it there next time.

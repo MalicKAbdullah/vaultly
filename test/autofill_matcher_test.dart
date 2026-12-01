@@ -63,13 +63,28 @@ void main() {
       );
     });
 
-    test('a title never matches, whatever it says', () {
-      final byTitle = makeEntry(title: 'GitHub work account', url: '');
-      const request = AutofillFillRequest(domain: 'github.com');
-      expect(AutofillMatcher.score(byTitle, request), 0);
+    test('a title naming a label of the page host matches below the host', () {
+      const request = AutofillFillRequest(domain: 'accounts.google.com');
+      expect(
+        AutofillMatcher.score(makeEntry(title: 'Google', url: ''), request),
+        AutofillMatcher.titleLabel,
+      );
+      // Whole words only, and never the top-level domain.
+      expect(
+        AutofillMatcher.score(makeEntry(title: 'Googlers', url: ''), request),
+        0,
+      );
+      expect(
+        AutofillMatcher.score(
+          makeEntry(title: 'shop.com', url: ''),
+          const AutofillFillRequest(domain: 'bank.com'),
+        ),
+        0,
+      );
     });
 
-    test('an app matches only the entry saved for its package', () {
+    test('an app matches its own entry, then the site its package declares',
+        () {
       const request = AutofillFillRequest(package: 'com.github.android');
       expect(
         AutofillMatcher.score(
@@ -78,15 +93,27 @@ void main() {
         ),
         AutofillMatcher.sameApp,
       );
-      // A site or a title is not evidence about an app.
-      expect(AutofillMatcher.score(makeEntry(url: 'github.com'), request), 0);
       expect(
-        AutofillMatcher.score(makeEntry(title: 'GitHub', url: ''), request),
+        AutofillMatcher.score(makeEntry(url: 'github.com'), request),
+        AutofillMatcher.packageDomain,
+      );
+      expect(
+        AutofillMatcher.score(
+          makeEntry(url: 'bank.co.uk'),
+          const AutofillFillRequest(package: 'uk.co.bank.app'),
+        ),
+        AutofillMatcher.packageDomain,
+      );
+      expect(
+        AutofillMatcher.score(
+          makeEntry(url: 'github.com'),
+          const AutofillFillRequest(package: 'org.unrelated.app'),
+        ),
         0,
       );
     });
 
-    test('generic package segments (com/android) never match', () {
+    test('a package matches only the domain it declares', () {
       const request = AutofillFillRequest(package: 'com.android.settings');
       expect(
         AutofillMatcher.score(
@@ -145,7 +172,7 @@ void main() {
         [unrelated, titleOnly, exact],
         const AutofillFillRequest(domain: 'github.com'),
       );
-      expect(ranked.map((e) => e.id), ['1']);
+      expect(ranked.map((e) => e.id), ['1', '2']);
     });
 
     test('ties are broken alphabetically by title', () {
