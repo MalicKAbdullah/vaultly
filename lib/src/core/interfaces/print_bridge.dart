@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:vaultkey/src/core/security/system_handoff.dart';
 
 /// How one block of a printed page is drawn.
 enum PrintBlockStyle {
@@ -80,8 +81,10 @@ final class MethodChannelPrintBridge implements IPrintBridge {
     required String jobName,
     required List<PrintBlock> blocks,
   }) async =>
-      (await _channel.invokeMethod<bool>('printEmergencyKit', {
-        'jobName': jobName,
-        'blocks': [for (final b in blocks) b.toMap()],
-      }))!;
+      (await SystemHandoff.run<bool?>(
+        () => _channel.invokeMethod<bool>('printEmergencyKit', {
+          'jobName': jobName,
+          'blocks': [for (final b in blocks) b.toMap()],
+        }),
+      ))!;
 }

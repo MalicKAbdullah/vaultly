@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:vaultkey/src/core/security/system_handoff.dart';
 
 /// An export file's raw bytes, held only in memory. Call [wipe] as soon as
 /// it has been parsed.
@@ -24,7 +25,8 @@ abstract final class ImportFiles {
       // Read from the picker's cached copy rather than `withData`: bytes
       // sent over the platform channel are a read-only view that [wipe]
       // cannot zero.
-      final result = await FilePicker.platform.pickFiles();
+      final result =
+          await SystemHandoff.run(() => FilePicker.platform.pickFiles());
       final file = result?.files.singleOrNull;
       final path = file?.path;
       if (file == null || path == null) return null;
@@ -41,7 +43,9 @@ abstract final class ImportFiles {
     Future<T> Function(String path) read,
   ) async {
     try {
-      final result = await FilePicker.platform.pickFiles(type: FileType.image);
+      final result = await SystemHandoff.run(
+        () => FilePicker.platform.pickFiles(type: FileType.image),
+      );
       final path = result?.files.singleOrNull?.path;
       if (path == null) return null;
       return await read(path);

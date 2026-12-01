@@ -55,9 +55,9 @@ class _EmergencyKitScreenState extends ConsumerState<EmergencyKitScreen> {
       _busy = true;
       _outcome = null;
     });
-    // Everything the flow needs is read now: the print dialog sends Vaultly
-    // to the background, which locks it and closes this screen, and the
-    // flow still has to finish after that.
+    // Everything the flow needs is read now: the print dialog can outlast
+    // the inactivity timeout, which locks Vaultly and closes this screen,
+    // and the flow still has to finish after that.
     final auth = ref.read(masterAuthServiceProvider);
     final storage = ref.read(secureStorageProvider);
     final backup = ref.read(autoBackupServiceProvider);

@@ -3,12 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vaultkey/src/core/di.dart';
+import 'package:vaultkey/src/core/security/system_handoff.dart';
 import 'package:vaultkey/src/features/autofill/providers/autofill_providers.dart';
 import 'package:vaultkey/src/features/auth/providers/auth_providers.dart';
 import 'package:vaultkey/src/features/settings/providers/settings_providers.dart';
 
-/// Locks the session when the app is backgrounded (paused or detached) or
-/// after a period of user inactivity.
+/// Locks the session when the app is backgrounded (paused or detached),
+/// except for a [SystemHandoff], or after a period of user inactivity.
 /// Any pointer event resets the inactivity timer.
 class InactivityLocker extends ConsumerStatefulWidget {
   const InactivityLocker({required this.child, super.key});
@@ -27,7 +28,7 @@ class _InactivityLockerState extends ConsumerState<InactivityLocker> {
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(
-      onPause: _lock,
+      onPause: _lockOnLeave,
       onDetach: _lock,
       // A save request can reach an app that is already running.
       onResume: () => ref.invalidate(pendingSaveProvider),
@@ -39,6 +40,10 @@ class _InactivityLockerState extends ConsumerState<InactivityLocker> {
     _inactivityTimer?.cancel();
     _lifecycle.dispose();
     super.dispose();
+  }
+
+  void _lockOnLeave() {
+    if (!SystemHandoff.isOpen) _lock();
   }
 
   void _lock() {
