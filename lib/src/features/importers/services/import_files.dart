@@ -21,13 +21,15 @@ abstract final class ImportFiles {
   /// cancelled.
   static Future<PickedExport?> pickExport() async {
     try {
-      final result = await FilePicker.platform.pickFiles(withData: true);
+      // Read from the picker's cached copy rather than `withData`: bytes
+      // sent over the platform channel are a read-only view that [wipe]
+      // cannot zero.
+      final result = await FilePicker.platform.pickFiles();
       final file = result?.files.singleOrNull;
-      if (file == null) return null;
-      final bytes = file.bytes ??
-          (file.path == null ? null : await File(file.path!).readAsBytes());
-      if (bytes == null) return null;
-      return PickedExport(name: file.name, bytes: bytes);
+      final path = file?.path;
+      if (file == null || path == null) return null;
+      return PickedExport(
+          name: file.name, bytes: await File(path).readAsBytes());
     } finally {
       await _clearPickerCopies();
     }
