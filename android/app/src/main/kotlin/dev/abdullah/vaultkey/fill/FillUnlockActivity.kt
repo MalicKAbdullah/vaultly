@@ -18,7 +18,8 @@ import android.view.autofill.AutofillManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
+import android.widget.BaseAdapter
+import android.widget.ListView
 import android.widget.TextView
 import androidx.annotation.RequiresApi
 import androidx.biometric.BiometricPrompt
@@ -312,20 +313,24 @@ class FillUnlockActivity : FragmentActivity() {
         })
         val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         list = rows
-        val scroll = ScrollView(this).apply { addView(rows) }
-        body.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (320 * dp).toInt()))
-
-        fun render(items: List<VaultRecord>) {
-            rows.removeAllViews()
-            if (items.isEmpty()) {
-                rows.addView(TextView(this).apply {
-                    text = "Nothing saved for this yet. Search your vault."
-                    setTextColor(muted)
-                    setPadding(0, (16 * dp).toInt(), 0, (16 * dp).toInt())
-                })
-            }
-            items.take(MAX_ROWS).forEach { rows.addView(row(it, dp)) }
+        val empty = TextView(this).apply {
+            text = "Nothing saved for this yet. Search your vault."
+            setTextColor(muted)
+            setPadding(0, (16 * dp).toInt(), 0, (16 * dp).toInt())
         }
+        // Every match is listed; the list view builds only the rows on screen.
+        val adapter = RecordAdapter()
+        val listView = ListView(this).apply {
+            this.adapter = adapter
+            divider = null
+            emptyView = empty
+            setOnItemClickListener { _, _, position, _ -> pick(adapter.getItem(position)) }
+        }
+        rows.addView(empty)
+        rows.addView(listView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (320 * dp).toInt()))
+        body.addView(rows)
+
+        fun render(items: List<VaultRecord>) = adapter.show(items)
         render(ranked)
         search.addTextChangedListener(object : TextWatcher {
             override fun afterTextChanged(s: Editable?) {
@@ -341,27 +346,39 @@ class FillUnlockActivity : FragmentActivity() {
         record.title.lowercase().contains(q) || record.username.lowercase().contains(q) ||
             record.url.lowercase().contains(q)
 
-    private fun row(record: VaultRecord, dp: Float): View =
-        LinearLayout(this).apply {
+    private inner class RecordAdapter : BaseAdapter() {
+        private var items: List<VaultRecord> = emptyList()
+
+        fun show(records: List<VaultRecord>) {
+            items = records
+            notifyDataSetChanged()
+        }
+
+        override fun getCount(): Int = items.size
+        override fun getItem(position: Int): VaultRecord = items[position]
+        override fun getItemId(position: Int): Long = position.toLong()
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val row = convertView as? LinearLayout ?: newRow()
+            val record = items[position]
+            (row.getChildAt(0) as TextView).text = record.title.ifEmpty { record.url }
+            (row.getChildAt(1) as TextView).text = describe(record)
+            return row
+        }
+
+        private fun newRow(): LinearLayout = LinearLayout(this@FillUnlockActivity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, (10 * dp).toInt(), 0, (10 * dp).toInt())
-            isClickable = true
-            val outValue = android.util.TypedValue()
-            if (theme.resolveAttribute(android.R.attr.selectableItemBackground, outValue, true)) {
-                setBackgroundResource(outValue.resourceId)
-            }
             addView(TextView(context).apply {
-                text = record.title.ifEmpty { record.url }
                 textSize = 16f
                 setTextColor(onSurface)
             })
             addView(TextView(context).apply {
-                text = describe(record)
                 textSize = 13f
                 setTextColor(muted)
             })
-            setOnClickListener { pick(record) }
         }
+    }
 
     /** The second line of a row: the account, the card's last digits, or the identity's name. */
     private fun describe(record: VaultRecord): String = when (formKind) {
@@ -404,7 +421,6 @@ class FillUnlockActivity : FragmentActivity() {
     }
 
     private companion object {
-        const val MAX_ROWS = 30
         const val TAG = "vaultly.fill"
     }
 }
