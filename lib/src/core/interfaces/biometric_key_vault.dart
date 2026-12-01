@@ -10,6 +10,7 @@ sealed class KeyRelease {
   const KeyRelease();
 }
 
+/// [key] is the caller's own buffer: it may zero it.
 final class KeyReleased extends KeyRelease {
   const KeyReleased(this.key);
   final Uint8List key;
@@ -72,7 +73,10 @@ final class AndroidKeystoreKeyVault implements IBiometricKeyVault {
       'reason': reason,
     });
     return switch (reply?['status']) {
-      'released' => KeyReleased(reply!['key']! as Uint8List),
+      // A platform reply arrives as a read-only view of the engine's message
+      // buffer. The session zeroes its key on lock, so it gets its own copy.
+      'released' =>
+        KeyReleased(Uint8List.fromList(reply!['key']! as Uint8List)),
       'cancelled' => const KeyReleaseCancelled(),
       'missing' => const KeyMissing(),
       'invalidated' => const KeyInvalidated(),
