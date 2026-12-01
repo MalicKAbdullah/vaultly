@@ -31,10 +31,7 @@ sealed class FillPlan {
         ): FillPlan {
             val domain = (target as? RequestTarget.Web)?.host
             val pkg = (target as? RequestTarget.App)?.packageName
-            // A page that only asks for a code can only be answered by an entry with a secret.
-            val fillable = records.filter {
-                if (needsCode) it.totp != null else it.username.isNotEmpty() || it.password.isNotEmpty()
-            }
+            val fillable = records.filter { canAnswer(it, needsCode) }
             val ranked = EntryMatcher.rank(fillable, domain, pkg)
             val sisters = fillable.filter { it !in ranked && onSisterHost(it, sisterHosts) }
             if (sisters.isEmpty()) EntryMatcher.confirmed(fillable, domain, pkg)?.let { return Fill(it) }
@@ -46,6 +43,13 @@ sealed class FillPlan {
             val host = EntryMatcher.normalizeHost(record.url)
             return host.isNotEmpty() && sisterHosts.any { host == it || host.endsWith(".$it") }
         }
+
+        /**
+         * Whether [record] has a value for the page. A page that only asks
+         * for a code can only be answered by an entry with a secret.
+         */
+        fun canAnswer(record: VaultRecord, needsCode: Boolean): Boolean =
+            if (needsCode) record.totp != null else record.username.isNotEmpty() || record.password.isNotEmpty()
 
         /** Whether [record] has any signal for the target; a pick without one is not kept as last used. */
         fun matches(record: VaultRecord, target: RequestTarget): Boolean {

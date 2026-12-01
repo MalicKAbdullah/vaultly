@@ -99,4 +99,14 @@ class FillPlanTest {
         assertNotEquals(a, RememberedChoices.hash(web))
         assertEquals(64, a.length)
     }
+
+    @Test
+    fun `a code page is answered only by an entry with a 2FA secret`() {
+        val secret = dev.abdullah.vaultkey.vault.TotpParams("JBSWY3DPEHPK3PXP", "SHA1", 6, 30)
+        val withCode = VaultRecord("c", "c", "u", "p", "github.com", "login", secret, false)
+        assertEquals(true, FillPlan.canAnswer(withCode, needsCode = true))
+        assertEquals(false, FillPlan.canAnswer(record("a", "github.com"), needsCode = true))
+        assertEquals(true, FillPlan.canAnswer(record("a", "github.com"), needsCode = false))
+        assertEquals(false, FillPlan.canAnswer(record("e", "github.com", user = "", pw = ""), needsCode = false))
+    }
 }

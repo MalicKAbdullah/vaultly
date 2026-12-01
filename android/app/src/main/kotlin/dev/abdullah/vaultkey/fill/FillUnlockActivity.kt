@@ -332,10 +332,17 @@ class FillUnlockActivity : FragmentActivity() {
 
         fun render(items: List<VaultRecord>) = adapter.show(items)
         render(ranked)
+        // Search reaches the whole vault, but only entries that can answer
+        // the page: a code page needs a 2FA secret, and a fill with no value
+        // is not a dataset Android accepts.
+        val searchable = when (formKind) {
+            FormKind.LOGIN -> records.filter { FillPlan.canAnswer(it, needsCode = usernameIds.isEmpty() && passwordIds.isEmpty()) }
+            FormKind.CARD, FormKind.ADDRESS -> records
+        }
         search.addTextChangedListener(object : TextWatcher {
             override fun afterTextChanged(s: Editable?) {
                 val q = s?.toString().orEmpty().trim().lowercase()
-                render(if (q.isEmpty()) ranked else records.filter { matchesQuery(it, q) }.sortedBy { it.title.lowercase() })
+                render(if (q.isEmpty()) ranked else searchable.filter { matchesQuery(it, q) }.sortedBy { it.title.lowercase() })
             }
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
