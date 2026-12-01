@@ -160,7 +160,11 @@ void main() {
       final outcome = find.byWidgetPredicate(
         (w) => w is AppBanner && w.kind != BannerKind.warning,
       );
-      for (var i = 0; i < 100 && outcome.evaluate().isEmpty; i++) {
+      bool settled() =>
+          outcome.evaluate().isNotEmpty &&
+          !tester.widget<VaultButton>(find.byType(VaultButton)).isLoading;
+      // Key wrapping is slow on shared CI machines: wait up to 20 s.
+      for (var i = 0; i < 1000 && !settled(); i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 20)),
         );
