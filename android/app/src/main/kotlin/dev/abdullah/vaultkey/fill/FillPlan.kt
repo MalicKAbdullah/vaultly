@@ -5,25 +5,49 @@ import dev.abdullah.vaultkey.vault.VaultRecord
 
 /** What to do with the unlocked vault for one fill request. */
 sealed class FillPlan {
-    /** One entry is confirmed for the target: fill it without asking. */
+    /** The only login for the target: fill it without asking. */
     data class Fill(val record: VaultRecord) : FillPlan()
 
     /** Show [ranked] first, the whole vault behind the search box. */
     data class Choose(val ranked: List<VaultRecord>) : FillPlan()
 
     companion object {
-        fun of(records: List<VaultRecord>, target: RequestTarget, rememberedId: String?, needsCode: Boolean = false): FillPlan {
+        /**
+         * [lastUsedId] only orders the list: the entry picked here before
+         * comes first. It never fills by itself, so another account on the
+         * same site is always one tap away.
+         *
+         * [sisterHosts] are the domains that share the page's sign-in (from
+         * [EquivalentDomains]): an account saved under gmail.com is a real
+         * candidate on accounts.google.com, so it is listed and it rules out
+         * filling any single entry without the list.
+         */
+        fun of(
+            records: List<VaultRecord>,
+            target: RequestTarget,
+            lastUsedId: String?,
+            needsCode: Boolean = false,
+            sisterHosts: Set<String> = emptySet(),
+        ): FillPlan {
             val domain = (target as? RequestTarget.Web)?.host
             val pkg = (target as? RequestTarget.App)?.packageName
             // A page that only asks for a code can only be answered by an entry with a secret.
             val fillable = records.filter {
                 if (needsCode) it.totp != null else it.username.isNotEmpty() || it.password.isNotEmpty()
             }
-            EntryMatcher.confirmed(fillable, domain, pkg, rememberedId)?.let { return Fill(it) }
-            return Choose(EntryMatcher.rank(fillable, domain, pkg))
+            val ranked = EntryMatcher.rank(fillable, domain, pkg)
+            val sisters = fillable.filter { it !in ranked && onSisterHost(it, sisterHosts) }
+            if (sisters.isEmpty()) EntryMatcher.confirmed(fillable, domain, pkg)?.let { return Fill(it) }
+            val (last, rest) = (ranked + sisters).partition { it.id == lastUsedId }
+            return Choose(last + rest)
         }
 
-        /** Whether [record] has any signal for the target; a pick without one is not remembered. */
+        private fun onSisterHost(record: VaultRecord, sisterHosts: Set<String>): Boolean {
+            val host = EntryMatcher.normalizeHost(record.url)
+            return host.isNotEmpty() && sisterHosts.any { host == it || host.endsWith(".$it") }
+        }
+
+        /** Whether [record] has any signal for the target; a pick without one is not kept as last used. */
         fun matches(record: VaultRecord, target: RequestTarget): Boolean {
             val domain = (target as? RequestTarget.Web)?.host
             val pkg = (target as? RequestTarget.App)?.packageName

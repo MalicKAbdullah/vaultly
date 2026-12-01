@@ -13,14 +13,14 @@ object BiometricGate {
      * Shows the system prompt bound to [cipher]. Exactly one of [onCancel] or
      * [onAuthorized] runs; a non-matching finger only lets the user retry.
      * [onCancel] gets the [BiometricPrompt] error code (the negative button
-     * is [BiometricPrompt.ERROR_NEGATIVE_BUTTON]).
+     * is [BiometricPrompt.ERROR_NEGATIVE_BUTTON]) and the system's message.
      */
     fun prompt(
         activity: FragmentActivity,
         title: String,
         subtitle: String?,
         cipher: Cipher,
-        onCancel: (errorCode: Int) -> Unit,
+        onCancel: (errorCode: Int, message: CharSequence) -> Unit,
         onAuthorized: (Cipher) -> Unit,
     ) {
         val callback = object : BiometricPrompt.AuthenticationCallback() {
@@ -29,7 +29,7 @@ object BiometricGate {
             }
 
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                onCancel(errorCode)
+                onCancel(errorCode, errString)
             }
         }
         val info = BiometricPrompt.PromptInfo.Builder()

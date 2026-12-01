@@ -30,6 +30,11 @@ android {
     // shared with the Dart tests.
     sourceSets["test"].resources.srcDir("../../test/fixtures/contract")
 
+    testOptions {
+        // Robolectric reads the merged manifest and resources.
+        unitTests.isIncludeAndroidResources = true
+    }
+
     kotlinOptions {
         jvmTarget = JavaVersion.VERSION_17.toString()
     }
@@ -87,4 +92,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // Real org.json for JVM unit tests (android.jar only ships stubs).
     testImplementation("org.json:json:20240303")
+    // SharedPreferences and Base64 for the fill-state and key-storage tests.
+    testImplementation("org.robolectric:robolectric:4.16")
+    testImplementation("androidx.test:core-ktx:1.6.1")
 }

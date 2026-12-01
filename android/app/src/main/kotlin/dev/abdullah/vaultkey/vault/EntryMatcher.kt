@@ -61,30 +61,19 @@ object EntryMatcher {
     /**
      * The one entry that may be filled without showing a list, or null.
      *
-     * An entry is confirmed for the target when the page host equals its
-     * host exactly ([domain] is only ever a trusted browser's page), or when
-     * it is [rememberedId], the entry the user picked for this exact target
-     * before. A fill needs exactly one confirmed entry and no other entry
-     * on the same host or a parent/child domain: a title or subdomain match
-     * is no evidence about the site, and one fingerprint must never send a
-     * password to a look-alike.
+     * That needs exactly one entry with any signal for the target, and that
+     * entry saved for the page host exactly ([domain] is only ever a trusted
+     * browser's page). Any second candidate, however weak its match, means
+     * the user has a choice to make; a title or subdomain match is no
+     * evidence about the site, and one fingerprint must never send a
+     * password to a look-alike. An app has no host, so it always gets the
+     * list.
      */
-    fun confirmed(
-        entries: List<VaultRecord>,
-        domain: String?,
-        packageName: String?,
-        rememberedId: String?,
-    ): VaultRecord? {
-        val fillable = entries.filter { !it.hasPasskey }
-        val confirmed = fillable.filter {
-            it.id == rememberedId || (domain != null && score(it, domain, null) == EXACT_HOST)
-        }
-        if (confirmed.size != 1) return null
-        val only = confirmed.single()
-        val rivals = fillable.any {
-            it.id != only.id && score(it, domain, packageName) >= RELATED_HOST
-        }
-        return if (rivals) null else only
+    fun confirmed(entries: List<VaultRecord>, domain: String?, packageName: String?): VaultRecord? {
+        if (domain == null) return null
+        val candidates = entries.filter { !it.hasPasskey && score(it, domain, packageName) > 0 }
+        val only = candidates.singleOrNull() ?: return null
+        return only.takeIf { score(it, domain, null) == EXACT_HOST }
     }
 
     /** Lower-cased host without scheme, path, port, or a leading `www.`. */

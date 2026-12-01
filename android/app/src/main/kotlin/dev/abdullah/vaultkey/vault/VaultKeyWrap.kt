@@ -56,9 +56,11 @@ class VaultKeyWrap(context: Context) {
         prefs.edit().putString(BLOB, Base64.encodeToString(blob, Base64.NO_WRAP)).apply()
     }
 
-    fun prepareUnwrap(): Unwrap {
+    fun prepareUnwrap(): Unwrap = prepareUnwrap(keyStore().getKey(ALIAS, null) as SecretKey?)
+
+    /** [secret] is the Keystore key under [ALIAS]; tests pass a software key in its place. */
+    internal fun prepareUnwrap(secret: SecretKey?): Unwrap {
         val encoded = prefs.getString(BLOB, null)
-        val secret = keyStore().getKey(ALIAS, null) as SecretKey?
         if (encoded == null || secret == null) return Unwrap.Missing
         val blob = Base64.decode(encoded, Base64.NO_WRAP)
         val cipher = Cipher.getInstance(TRANSFORMATION)

@@ -12,10 +12,21 @@ class FillPlanTest {
         VaultRecord(id, title, user, pw, url, "login", null, false)
 
     private val web = RequestTarget.Web("github.com", "com.android.chrome")
+    private val google = RequestTarget.Web("accounts.google.com", "com.android.chrome")
     private val app = RequestTarget.App("com.example.shop", "AA", null)
 
+    /** Five Google accounts saved under different Google hosts, and one without a website. */
+    private val googleAccounts = listOf(
+        record("alice", "https://mail.google.com", title = "Google"),
+        record("bob", "https://gmail.com", title = "Google"),
+        record("carol", "https://myaccount.google.com", title = "Google"),
+        record("dave", "https://youtube.com", title = "Google"),
+        record("erin", "", title = "Google"),
+        record("gh", "https://github.com", title = "GitHub"),
+    )
+
     @Test
-    fun `one exact host fills without a list`() {
+    fun `the only login for the host fills without a list`() {
         val plan = FillPlan.of(listOf(record("a", "github.com"), record("b", "gitlab.com")), web, null)
         assertEquals("a", (plan as FillPlan.Fill).record.id)
     }
@@ -27,10 +38,46 @@ class FillPlanTest {
     }
 
     @Test
-    fun `a native app fills only from a remembered choice`() {
-        val entries = listOf(record("a", "shop.example.com", title = "Shop"))
+    fun `a last-used account is listed first and never filled alone`() {
+        for (picked in listOf("alice", "carol", "erin")) {
+            val plan = FillPlan.of(googleAccounts, google, picked)
+            val ranked = (plan as FillPlan.Choose).ranked.map { it.id }
+            assertEquals(picked, ranked.first())
+            assertEquals(setOf("alice", "bob", "carol", "dave", "erin"), ranked.toSet())
+        }
+    }
+
+    @Test
+    fun `a last-used account on the exact host still lists its rivals`() {
+        val entries = listOf(record("a", "github.com"), record("b", "github.com"), record("c", "github.com"))
+        val plan = FillPlan.of(entries, web, "c")
+        assertEquals(listOf("c", "a", "b"), (plan as FillPlan.Choose).ranked.map { it.id })
+    }
+
+    @Test
+    fun `an account on a sister domain is listed and stops a lone exact match from filling`() {
+        val entries = listOf(
+            record("personal", "https://accounts.google.com", title = "Personal"),
+            record("work", "https://gmail.com", title = "Work"),
+            record("gh", "https://github.com", title = "GitHub"),
+        )
+        val sisters = setOf("accounts.google.com", "google.com", "gmail.com", "youtube.com", "googleapis.com")
+        val plan = FillPlan.of(entries, google, null, sisterHosts = sisters)
+        assertEquals(listOf("personal", "work"), (plan as FillPlan.Choose).ranked.map { it.id })
+        assertEquals("personal", (FillPlan.of(entries, google, null) as FillPlan.Fill).record.id)
+    }
+
+    @Test
+    fun `a last-used id that no longer exists changes nothing`() {
+        val plan = FillPlan.of(googleAccounts, google, "gone")
+        assertEquals(5, (plan as FillPlan.Choose).ranked.size)
+    }
+
+    @Test
+    fun `a native app always shows the list, last used first`() {
+        val entries = listOf(record("a", "shop.example.com", title = "Shop"), record("b", "", title = "Shop 2"))
         assertTrue(FillPlan.of(entries, app, null) is FillPlan.Choose)
-        assertEquals("a", (FillPlan.of(entries, app, "a") as FillPlan.Fill).record.id)
+        assertEquals(listOf("b", "a"), (FillPlan.of(entries, app, "b") as FillPlan.Choose).ranked.map { it.id })
     }
 
     @Test
@@ -46,7 +93,7 @@ class FillPlanTest {
     }
 
     @Test
-    fun `remembered keys differ by host and by signing certificate`() {
+    fun `last-used keys differ by host and by signing certificate`() {
         val a = RememberedChoices.hash(app)
         assertNotEquals(a, RememberedChoices.hash(RequestTarget.App("com.example.shop", "BB", null)))
         assertNotEquals(a, RememberedChoices.hash(web))
