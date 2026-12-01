@@ -35,10 +35,15 @@ final class CapturedLogin {
     required this.password,
     this.host,
     this.package,
+    this.fixEntryId,
   });
 
   final String username;
   final String password;
+
+  /// The entry a "Change password" from Vault Health is repairing on this
+  /// site, when the login was submitted within that fix.
+  final String? fixEntryId;
 
   /// The page's host, set only for a trusted browser (like
   /// [AutofillFillRequest.domain]).
@@ -129,6 +134,7 @@ final class MethodChannelAutofillBridge implements IAutofillBridge {
       password: map['password'] as String,
       host: map['host'] as String?,
       package: map['package'] as String?,
+      fixEntryId: map['fixEntryId'] as String?,
     );
   }
 

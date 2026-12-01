@@ -28,6 +28,7 @@ import dev.abdullah.vaultkey.fill.InlineChips
 import dev.abdullah.vaultkey.fill.PendingSave
 import dev.abdullah.vaultkey.fill.FillSessionActivity
 import dev.abdullah.vaultkey.fill.FillUnlockActivity
+import dev.abdullah.vaultkey.fill.FixTarget
 import dev.abdullah.vaultkey.fill.FormDump
 import dev.abdullah.vaultkey.fill.FormParser
 import dev.abdullah.vaultkey.fill.RequestTarget
@@ -240,6 +241,7 @@ class VaultlyAutofillService : AutofillService() {
             password.toCharArray(),
             host = (target as? RequestTarget.Web)?.host,
             packageName = (target as? RequestTarget.App)?.packageName,
+            fixEntryId = FixTarget.entryFor(target),
         )
     }
 

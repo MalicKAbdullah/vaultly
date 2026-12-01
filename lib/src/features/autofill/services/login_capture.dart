@@ -30,17 +30,17 @@ final class SaveNew extends CaptureDecision {
 /// to the page is the matcher's call; this adds the account (username) and
 /// the password comparison.
 abstract final class LoginCapture {
-  /// [fixEntryId] names the entry the user set out to repair (the "Change
-  /// password" button), so the new password goes to exactly that entry even
-  /// when other accounts share the site.
-  static CaptureDecision decide(
-    List<VaultEntry> entries,
-    CapturedLogin login, {
-    String? fixEntryId,
-  }) {
+  /// [CapturedLogin.fixEntryId] names the entry the user set out to repair
+  /// (the "Change password" button), so the new password goes to exactly
+  /// that entry even when other accounts share the site. A login that names
+  /// another account is that account's, fix or not.
+  static CaptureDecision decide(List<VaultEntry> entries, CapturedLogin login) {
+    final fixEntryId = login.fixEntryId;
     if (fixEntryId != null) {
       for (final e in entries) {
-        if (e.id == fixEntryId) return _compare(e, login.password);
+        if (e.id == fixEntryId && _sameAccount(e, login)) {
+          return _compare(e, login.password);
+        }
       }
     }
     final request =
@@ -64,6 +64,11 @@ abstract final class LoginCapture {
       return _compare(candidates.single, login.password);
     }
     return SaveNew(title: _title(login), url: login.host ?? '');
+  }
+
+  static bool _sameAccount(VaultEntry entry, CapturedLogin login) {
+    final username = login.username.trim().toLowerCase();
+    return username.isEmpty || entry.username.trim().toLowerCase() == username;
   }
 
   /// A web page needs the same site (or a parent or child domain); an app is

@@ -83,13 +83,30 @@ void main() {
     expect(LoginCapture.decide([note], web), isA<SaveNew>());
   });
 
-  test('a fix target wins over the username rule', () {
+  test('a fix sends a password-only change to the entry being fixed', () {
     final d = LoginCapture.decide(
       [github, work],
-      const CapturedLogin(username: 'ada', password: 'new', host: 'github.com'),
-      fixEntryId: 'gh2',
+      const CapturedLogin(
+        username: '',
+        password: 'new',
+        host: 'github.com',
+        fixEntryId: 'gh2',
+      ),
     );
     expect((d as UpdatePassword).entry.id, 'gh2');
+  });
+
+  test('a fix never takes a login that names another account', () {
+    final d = LoginCapture.decide(
+      [github, work],
+      CapturedLogin(
+        username: github.username,
+        password: 'new',
+        host: 'github.com',
+        fixEntryId: 'gh2',
+      ),
+    );
+    expect((d as UpdatePassword).entry.id, github.id);
   });
 
   test('an app is saved under a name taken from its package', () {

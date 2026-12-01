@@ -13,6 +13,8 @@ object PendingSave {
         val host: String?,
         /** The app's package for an app, null for a web page. */
         val packageName: String?,
+        /** The entry a "Change password" from Vault Health is repairing on this site, if any. */
+        val fixEntryId: String? = null,
     )
 
     @Volatile private var current: Capture? = null

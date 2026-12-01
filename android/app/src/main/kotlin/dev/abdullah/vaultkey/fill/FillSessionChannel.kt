@@ -36,6 +36,15 @@ class FillSessionChannel(private val context: Context) : MethodChannel.MethodCal
                 )
                 result.success(null)
             }
+            "startFix" -> {
+                val url = call.argument<String>("url")!!
+                FixTarget.start(call.argument<String>("entryId")!!, SessionScope.forSite(url, EquivalentDomains.get(context)))
+                result.success(null)
+            }
+            "endFix" -> {
+                FixTarget.end()
+                result.success(null)
+            }
             "clear" -> {
                 FillSession.wipe()
                 result.success(null)

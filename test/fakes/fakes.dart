@@ -296,6 +296,18 @@ final class FakeFillSessionBridge implements IFillSessionBridge {
     armedEntryId = null;
   }
 
+  String? fixEntryId;
+  String? fixUrl;
+
+  @override
+  Future<void> startFix({required String entryId, required String url}) async {
+    fixEntryId = entryId;
+    fixUrl = url;
+  }
+
+  @override
+  Future<void> endFix() async => fixEntryId = fixUrl = null;
+
   @override
   Future<String?> liveEntryId() async => armedEntryId;
 

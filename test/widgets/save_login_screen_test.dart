@@ -4,23 +4,25 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vaultkey/src/core/di.dart';
 import 'package:vaultkey/src/core/interfaces/autofill_bridge.dart';
 import 'package:vaultkey/src/features/autofill/screens/save_login_screen.dart';
-import 'package:vaultkey/src/features/health/services/fix_it.dart';
 import 'package:vaultkey/src/features/vault/providers/vault_providers.dart';
 
 import '../fakes/fakes.dart';
 import 'helpers.dart';
 
 void main() {
+  late FakeFillSessionBridge session;
+  setUp(() => session = FakeFillSessionBridge());
+
   Future<(FakeAutofillBridge, ProviderContainer)> pump(
     WidgetTester tester,
     CapturedLogin login,
-    List seed, {
-    FixTarget? fix,
-  }) async {
+    List seed,
+  ) async {
     final bridge = FakeAutofillBridge()..save = login;
     final container = ProviderContainer(
       overrides: [
         autofillBridgeProvider.overrideWithValue(bridge),
+        fillSessionBridgeProvider.overrideWithValue(session),
         clockProvider.overrideWithValue(FixedClock(DateTime(2026, 7, 5))),
         vaultEntriesProvider.overrideWith(
           () => FakeVaultNotifier([...seed.cast()]),
@@ -28,7 +30,6 @@ void main() {
       ],
     );
     addTearDown(container.dispose);
-    container.read(fixTargetProvider.notifier).state = fix;
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
@@ -113,20 +114,21 @@ void main() {
     expect(container.read(vaultEntriesProvider).requireValue, isEmpty);
   });
 
-  testWidgets('a fix target sends the new password to that entry', (
+  testWidgets('a fix sends the new password to that entry and ends', (
     tester,
   ) async {
     final ada = makeEntry(id: 'a', title: 'A', username: 'ada', url: 'a.com');
     final bob = makeEntry(id: 'b', title: 'B', username: 'bob', url: 'a.com');
+    session.fixEntryId = 'b';
     final (_, container) = await pump(
       tester,
-      const CapturedLogin(username: 'ada', password: 'new', host: 'a.com'),
-      [ada, bob],
-      fix: FixTarget(
-        entryId: 'b',
+      const CapturedLogin(
+        username: '',
+        password: 'new',
         host: 'a.com',
-        expiresAt: DateTime(2026, 7, 5, 0, 10),
+        fixEntryId: 'b',
       ),
+      [ada, bob],
     );
     expect(find.text('Update B?'), findsOneWidget);
     await tester.tap(find.text('Update'));
@@ -135,20 +137,18 @@ void main() {
     final entries = container.read(vaultEntriesProvider).requireValue;
     expect(entries.firstWhere((e) => e.id == 'b').password, 'new');
     expect(entries.firstWhere((e) => e.id == 'a').password, ada.password);
+    expect(session.fixEntryId, isNull);
   });
 
-  testWidgets('an expired fix target is ignored', (tester) async {
+  testWidgets('a login without a fix on two accounts is saved as new', (
+    tester,
+  ) async {
     final ada = makeEntry(id: 'a', title: 'A', username: 'ada', url: 'a.com');
     final bob = makeEntry(id: 'b', title: 'B', username: 'bob', url: 'a.com');
     await pump(
       tester,
-      const CapturedLogin(username: 'zed', password: 'new', host: 'a.com'),
+      const CapturedLogin(username: '', password: 'new', host: 'a.com'),
       [ada, bob],
-      fix: FixTarget(
-        entryId: 'b',
-        host: 'a.com',
-        expiresAt: DateTime(2026, 7, 4),
-      ),
     );
     expect(find.text('Save password to Vaultly?'), findsOneWidget);
   });

@@ -13,6 +13,7 @@ import android.view.autofill.AutofillValue
 import android.widget.RemoteViews
 import dev.abdullah.vaultkey.fill.FillSession
 import dev.abdullah.vaultkey.fill.FillSessionChannel
+import dev.abdullah.vaultkey.fill.FixTarget
 import dev.abdullah.vaultkey.fill.PendingSave
 import dev.abdullah.vaultkey.fill.RememberedChoices
 import dev.abdullah.vaultkey.print.EmergencyKitPrinter
@@ -110,6 +111,7 @@ class MainActivity : FlutterFragmentActivity() {
                     "forgetFillState" -> {
                         RememberedChoices(this).clear()
                         FillSession.wipe()
+                        FixTarget.end()
                         result.success(null)
                     }
                     else -> result.notImplemented()
@@ -125,6 +127,7 @@ class MainActivity : FlutterFragmentActivity() {
             "password" to String(capture.password),
             "host" to capture.host,
             "package" to capture.packageName,
+            "fixEntryId" to capture.fixEntryId,
         )
     }
 

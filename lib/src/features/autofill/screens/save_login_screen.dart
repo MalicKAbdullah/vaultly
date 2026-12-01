@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vaultkey/src/core/di.dart';
 import 'package:vaultkey/src/core/interfaces/autofill_bridge.dart';
-import 'package:vaultkey/src/features/health/services/fix_it.dart';
 import 'package:vaultkey/src/features/autofill/providers/autofill_providers.dart';
 import 'package:vaultkey/src/features/autofill/services/login_capture.dart';
 import 'package:vaultkey/src/features/vault/models/vault_entry.dart';
@@ -61,13 +60,7 @@ class _LoginCaptureViewState extends ConsumerState<LoginCaptureView> {
     if (entries == null) {
       return const Scaffold(body: SizedBox.shrink());
     }
-    final fix = ref.watch(fixTargetProvider);
-    final fixId = fix != null &&
-            fix.host == login.host &&
-            fix.expiresAt.isAfter(ref.watch(clockProvider).now())
-        ? fix.entryId
-        : null;
-    final decision = LoginCapture.decide(entries, login, fixEntryId: fixId);
+    final decision = LoginCapture.decide(entries, login);
     final site = login.host ?? login.package ?? 'this app';
 
     final (String title, String? action, String message) = switch (decision) {
@@ -146,6 +139,9 @@ class _LoginCaptureViewState extends ConsumerState<LoginCaptureView> {
         return;
       case UpdatePassword(:final entry):
         await vault.updatePassword(entry.id, login.password);
+        if (entry.id == login.fixEntryId) {
+          await ref.read(fillSessionBridgeProvider).endFix();
+        }
       case SaveNew(:final title, :final url):
         await vault.create(
           title: title,
