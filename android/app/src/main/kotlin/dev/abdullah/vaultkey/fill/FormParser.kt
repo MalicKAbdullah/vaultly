@@ -66,6 +66,9 @@ object FormParser {
     private const val MAX_BOX_ROW = 8
     private const val MIN_BOX_ROW = 4
 
+    /** Chrome's `visibility` attribute for an input the page does not show. */
+    private const val INVISIBLE = "invisible"
+
     fun <N : FieldNode<N>> parse(roots: List<N>): ParsedForm<N> {
         val usernames = ArrayList<N>()
         val passwords = ArrayList<N>()
@@ -74,8 +77,9 @@ object FormParser {
         val address = LinkedHashMap<AddressField, N>()
         var webDomain: String? = null
 
-        fun visit(node: N) {
+        fun visit(node: N, ancestorsShown: Boolean) {
             val attributes = node.inputAttributes
+            val shown = ancestorsShown && node.isVisible && attributes["visibility"] != INVISIBLE
             val kind = classify(node, attributes)
             // A browser tags every DOM node of the page with its host.
             // Prefer the one carried by a login field, else take any.
@@ -87,16 +91,22 @@ object FormParser {
                 PaymentAndAddress.cardField(tokens)?.let { card.putIfAbsent(it, node) }
                 PaymentAndAddress.addressField(tokens)?.let { address.putIfAbsent(it, node) }
                 when (kind) {
-                    Kind.PASSWORD -> passwords.add(node)
+                    // A hidden password input (Google's email page has one)
+                    // is never where the user types: counting it would make
+                    // an email step look like the last step of the sign-in,
+                    // and fill the password into a field the page submits
+                    // with the email. A hidden username stays: later steps
+                    // carry one to name the account.
+                    Kind.PASSWORD -> if (shown) passwords.add(node)
                     Kind.USERNAME -> usernames.add(node)
                     Kind.CODE -> codes.add(node)
                     null -> Unit
                 }
             }
-            node.children.forEach(::visit)
+            node.children.forEach { visit(it, shown) }
             if (codes.isEmpty()) codes.addAll(digitBoxes(node))
         }
-        roots.forEach(::visit)
+        roots.forEach { visit(it, ancestorsShown = true) }
         return ParsedForm(usernames, passwords, webDomain, codes, card, address)
     }
 

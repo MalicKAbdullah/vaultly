@@ -22,6 +22,9 @@ interface FieldNode<out N : FieldNode<N>> {
 
     /** Whether the node can receive a text value (has an autofill id and type text). */
     val isTextField: Boolean
+
+    /** The view's own visibility flag; an ancestor or the page may still hide it. */
+    val isVisible: Boolean
     val webDomain: String?
     val children: List<N>
 }
@@ -40,6 +43,7 @@ class ViewFieldNode(private val node: AssistStructure.ViewNode) : FieldNode<View
     override val inputType: Int get() = node.inputType
     override val isTextField: Boolean
         get() = node.autofillId != null && node.autofillType == View.AUTOFILL_TYPE_TEXT
+    override val isVisible: Boolean get() = node.visibility == View.VISIBLE
     override val webDomain: String? get() = node.webDomain
 
     override val inputAttributes: Map<String, String>

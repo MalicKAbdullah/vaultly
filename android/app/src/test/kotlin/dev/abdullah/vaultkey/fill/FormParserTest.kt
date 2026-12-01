@@ -16,8 +16,31 @@ class FormParserTest {
     fun `Google email page`() {
         val form = parse("google_email")
         assertEquals(listOf("identifier"), form.usernameLabels())
-        assertEquals(listOf("hiddenPassword"), form.passwordLabels())
         assertEquals("accounts.google.com", form.webDomain)
+    }
+
+    @Test
+    fun `a password field the page hides is not a login field`() {
+        // Google's email page carries an invisible `hiddenPassword` input.
+        assertEquals(emptyList<String>(), parse("google_email").passwordLabels())
+    }
+
+    @Test
+    fun `a password field inside a hidden view is not a login field`() {
+        val form = parse("native_hidden_password")
+        assertEquals(listOf("email"), form.usernameLabels())
+        assertEquals(emptyList<String>(), form.passwordLabels())
+    }
+
+    @Test
+    fun `filling Google's email page leaves the password step to come`() {
+        val form = parse("google_email")
+        val filled = FillValues.of(
+            "ann@gmail.com", "pw", null,
+            form.usernames, form.passwords, form.codes, 0L,
+        )
+        assertEquals(listOf("ann@gmail.com"), filled.values.values.toList())
+        assertFalse(filled.lastStep)
     }
 
     @Test

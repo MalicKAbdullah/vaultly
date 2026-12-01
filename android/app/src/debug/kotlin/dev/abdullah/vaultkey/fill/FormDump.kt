@@ -33,6 +33,7 @@ object FormDump {
         if (attributes.isNotEmpty()) put("input", JSONObject(attributes))
         if (node.inputType != 0) put("inputType", node.inputType)
         if (node.isTextField) put("text", true)
+        if (!node.isVisible) put("hidden", true)
         node.webDomain?.let { put("domain", it) }
         if (node.children.isNotEmpty()) put("children", JSONArray(node.children.map(::toJson)))
     }

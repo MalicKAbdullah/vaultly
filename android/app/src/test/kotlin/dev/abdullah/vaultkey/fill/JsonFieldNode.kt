@@ -12,6 +12,7 @@ class JsonFieldNode(private val json: JSONObject) : FieldNode<JsonFieldNode> {
         json.optJSONObject("input")?.let { o -> o.keys().asSequence().associateWith { o.getString(it) } }.orEmpty()
     override val inputType: Int = json.optInt("inputType", 0)
     override val isTextField: Boolean = json.optBoolean("text", false)
+    override val isVisible: Boolean = !json.optBoolean("hidden", false)
     override val webDomain: String? = string("domain")
     override val children: List<JsonFieldNode> =
         json.optJSONArray("children")?.let { a -> List(a.length()) { JsonFieldNode(a.getJSONObject(it)) } }.orEmpty()
