@@ -43,7 +43,7 @@ class BiometricKeyVault(private val activity: FragmentActivity) :
     private fun store(key: ByteArray, reason: String, result: MethodChannel.Result) {
         BiometricGate.prompt(
             activity, reason, null, wrap.sealCipher(),
-            onCancel = { result.success(false) },
+            onCancel = { _, _ -> result.success(false) },
         ) { authorized ->
             wrap.seal(authorized, key)
             result.success(true)
@@ -57,7 +57,7 @@ class BiometricKeyVault(private val activity: FragmentActivity) :
             VaultKeyWrap.Unwrap.Invalidated -> result.success(mapOf("status" to "invalidated"))
             is VaultKeyWrap.Unwrap.Ready -> BiometricGate.prompt(
                 activity, reason, null, unwrap.cipher,
-                onCancel = { result.success(mapOf("status" to "cancelled")) },
+                onCancel = { _, _ -> result.success(mapOf("status" to "cancelled")) },
             ) { authorized ->
                 result.success(mapOf("status" to "released", "key" to wrap.unwrap(unwrap, authorized)))
             }

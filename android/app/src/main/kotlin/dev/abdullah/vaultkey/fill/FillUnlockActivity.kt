@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
+import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -32,9 +33,13 @@ import java.util.concurrent.Executors
 
 /**
  * The sheet behind Vaultly's autofill chip: a fingerprint prompt over the
- * page, then either the one confirmed login filled straight away or a short
+ * page, then either the only login for the site filled straight away or the
  * list to pick from. It runs without Flutter: the wrapped vault key is
  * released by the prompt and the vault file is decrypted here.
+ *
+ * The sheet is on screen from the first frame and stays until the request
+ * is answered or the user dismisses it, so a prompt that fails or closes
+ * always leaves a visible way on: try again, the master password, or close.
  *
  * The vault key lives only between the fingerprint and the end of
  * decryption and is zeroed there. Decrypted records are dropped in
@@ -54,7 +59,11 @@ class FillUnlockActivity : FragmentActivity() {
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
     private var records: List<VaultRecord> = emptyList()
     private var list: LinearLayout? = null
+    private lateinit var sheet: LinearLayout
+    private lateinit var body: LinearLayout
+    private var dp = 1f
     private var done = false
+    private var lastUsedId: String? = null
     private var onSurface = Color.BLACK
     private var muted = Color.GRAY
 
@@ -76,21 +85,37 @@ class FillUnlockActivity : FragmentActivity() {
             is RequestTarget.Web -> (target as RequestTarget.Web).host
             is RequestTarget.App -> appLabel((target as RequestTarget.App).packageName)
         }
+        showSheet()
+        unlockWithFingerprint()
+    }
+
+    private fun unlockWithFingerprint() {
         val wrap = VaultKeyWrap(this)
         when (val unwrap = wrap.prepareUnwrap()) {
             // Dart owns cleaning up a key that can no longer be used.
             VaultKeyWrap.Unwrap.Missing, VaultKeyWrap.Unwrap.Invalidated -> openFullApp()
             is VaultKeyWrap.Unwrap.Ready -> {
+                showStatus("Confirm it's you to fill on $targetLabel.")
                 // The file is not secret; read it while the prompt is up.
                 val encrypted = worker.submit<ByteArray?> { VaultFileReader.readEncrypted(VaultFileReader.file(this)) }
                 BiometricGate.prompt(
                     this, "Unlock Vaultly", "Fill on $targetLabel", unwrap.cipher,
-                    onCancel = { code ->
-                        if (code == BiometricPrompt.ERROR_NEGATIVE_BUTTON) openFullApp() else cancel()
+                    onCancel = { code, message ->
+                        Log.i(TAG, "fingerprint prompt ended: error $code")
+                        if (code == BiometricPrompt.ERROR_NEGATIVE_BUTTON) openFullApp() else promptEnded(message)
                     },
                 ) { authorized -> unlock(wrap, unwrap, authorized, encrypted.get()) }
             }
         }
+    }
+
+    /** The prompt closed without a fingerprint: say so and offer every way on. */
+    private fun promptEnded(message: CharSequence) {
+        if (done || isFinishing) return
+        showStatus("Vaultly is still locked. $message")
+        body.addView(button("Try fingerprint again") { unlockWithFingerprint() })
+        body.addView(button("Use master password") { openFullApp() })
+        body.addView(button("Close") { cancel() })
     }
 
     private fun unlock(
@@ -111,11 +136,15 @@ class FillUnlockActivity : FragmentActivity() {
     }
 
     private fun show(opened: List<VaultRecord>?) {
-        if (opened == null) return cancel()
+        if (opened == null) {
+            showStatus("There is no vault on this device yet.")
+            body.addView(button("Close") { cancel() })
+            return
+        }
         if (formKind != FormKind.LOGIN) return showSection(opened)
         records = opened
-        val remembered = RememberedChoices(this).get(target)
-        when (val plan = FillPlan.of(records, target, remembered, needsCode = usernameIds.isEmpty() && passwordIds.isEmpty())) {
+        lastUsedId = RememberedChoices(this).get(target)
+        when (val plan = FillPlan.of(records, target, lastUsedId, needsCode = usernameIds.isEmpty() && passwordIds.isEmpty())) {
             is FillPlan.Fill -> fill(plan.record, remember = false, keepReady = true)
             is FillPlan.Choose -> showList(plan.ranked)
         }
@@ -204,19 +233,20 @@ class FillUnlockActivity : FragmentActivity() {
 
     // The list sheet. Plain views: nothing here may pull in Flutter or AppCompat.
 
-    private fun showList(ranked: List<VaultRecord>) {
+    /** The scrim and the empty sheet, shown before the prompt so the user always sees Vaultly. */
+    private fun showSheet() {
         val dark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
         val surface = if (dark) Color.parseColor("#1E1E24") else Color.WHITE
         onSurface = if (dark) Color.parseColor("#ECECF1") else Color.parseColor("#1B1B1F")
         muted = if (dark) Color.parseColor("#A6A6B0") else Color.parseColor("#5F5F68")
-        val dp = resources.displayMetrics.density
+        dp = resources.displayMetrics.density
 
         val root = FrameLayout(this)
         root.setBackgroundColor(Color.parseColor("#66000000"))
         root.setOnClickListener { cancel() }
 
-        val sheet = LinearLayout(this).apply {
+        sheet = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
                 setColor(surface)
@@ -233,6 +263,39 @@ class FillUnlockActivity : FragmentActivity() {
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
             },
         )
+        body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        sheet.addView(body)
+        root.addView(
+            sheet,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM),
+        )
+        setContentView(root)
+        sheet.setOnApplyWindowInsetsListener { v, insets ->
+            @Suppress("DEPRECATION")
+            v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, (12 * dp).toInt() + insets.systemWindowInsetBottom)
+            insets
+        }
+    }
+
+    /** Replaces the sheet's body with one line of [text]. */
+    private fun showStatus(text: String) {
+        body.removeAllViews()
+        body.addView(TextView(this).apply {
+            this.text = text
+            textSize = 15f
+            setTextColor(muted)
+            setPadding(0, (12 * dp).toInt(), 0, (12 * dp).toInt())
+        })
+    }
+
+    private fun button(label: String, onClick: () -> Unit): View =
+        android.widget.Button(this).apply {
+            text = label
+            setOnClickListener { onClick() }
+        }
+
+    private fun showList(ranked: List<VaultRecord>) {
+        body.removeAllViews()
         val search = EditText(this).apply {
             hint = "Search your vault"
             setSingleLine()
@@ -240,13 +303,13 @@ class FillUnlockActivity : FragmentActivity() {
             setHintTextColor(muted)
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
         }
-        sheet.addView(search, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        body.addView(search, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = (12 * dp).toInt()
         })
         val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         list = rows
         val scroll = ScrollView(this).apply { addView(rows) }
-        sheet.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (320 * dp).toInt()))
+        body.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (320 * dp).toInt()))
 
         fun render(items: List<VaultRecord>) {
             rows.removeAllViews()
@@ -268,17 +331,6 @@ class FillUnlockActivity : FragmentActivity() {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
         })
-
-        root.addView(
-            sheet,
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM),
-        )
-        setContentView(root)
-        sheet.setOnApplyWindowInsetsListener { v, insets ->
-            @Suppress("DEPRECATION")
-            v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, (12 * dp).toInt() + insets.systemWindowInsetBottom)
-            insets
-        }
     }
 
     private fun matchesQuery(record: VaultRecord, q: String): Boolean =
@@ -311,7 +363,7 @@ class FillUnlockActivity : FragmentActivity() {
     private fun describe(record: VaultRecord): String = when (formKind) {
         FormKind.CARD -> "•••• ${record.card!!.number.takeLast(4)}"
         FormKind.ADDRESS -> record.identity!!.fullName.ifEmpty { record.identity.email }
-        FormKind.LOGIN -> record.username
+        FormKind.LOGIN -> if (record.id == lastUsedId) "Last used · ${record.username}" else record.username
     }
 
     private fun pick(record: VaultRecord) {
@@ -349,6 +401,7 @@ class FillUnlockActivity : FragmentActivity() {
 
     private companion object {
         const val MAX_ROWS = 30
+        const val TAG = "vaultly.fill"
     }
 }
 
