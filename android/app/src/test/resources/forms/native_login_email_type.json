@@ -1,0 +1,11 @@
+{
+ "roots": [
+  {
+   "id": "content",
+   "children": [
+    {"id": "field_a", "inputType": 33, "text": true},
+    {"id": "field_b", "inputType": 129, "text": true}
+   ]
+  }
+ ]
+}

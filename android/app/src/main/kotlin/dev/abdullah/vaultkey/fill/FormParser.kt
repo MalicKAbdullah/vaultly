@@ -94,8 +94,11 @@ object FormParser {
         val card = LinkedHashMap<CardField, N>()
         val address = LinkedHashMap<AddressField, N>()
         var webDomain: String? = null
+        // Shown text fields that declare nothing, and the container each sits in.
+        val undeclared = ArrayList<Pair<N, N?>>()
+        val passwordParents = HashSet<N>()
 
-        fun visit(node: N, ancestorsShown: Boolean) {
+        fun visit(node: N, parent: N?, ancestorsShown: Boolean) {
             val attributes = node.inputAttributes
             val shown = ancestorsShown && node.isVisible && attributes["visibility"] != INVISIBLE
             val tokens = PaymentAndAddress.tokens(node.autofillHints, attributes)
@@ -117,17 +120,30 @@ object FormParser {
                     // carry one to name the account.
                     Kind.PASSWORD -> if (shown) {
                         passwords.add(node)
+                        parent?.let(passwordParents::add)
                         if (tokens.any { it in newPasswordNames }) newPasswords.add(node)
                     }
                     Kind.USERNAME -> usernames.add(node)
                     Kind.CODE -> codes.add(node)
-                    null -> Unit
+                    null -> if (shown && tokens.isEmpty()) undeclared.add(node to parent)
                 }
             }
-            node.children.forEach { visit(it, shown) }
+            node.children.forEach { visit(it, node, shown) }
         }
-        roots.forEach { visit(it, ancestorsShown = true) }
+        roots.forEach { visit(it, parent = null, ancestorsShown = true) }
+        if (usernames.isEmpty()) pairedUsername(undeclared, passwordParents)?.let(usernames::add)
         return ParsedForm(usernames, passwords, webDomain, codes, card, address, newPasswords)
+    }
+
+    /**
+     * The account field of a login form that declares only its password: the
+     * one text field that declares nothing and shares the password field's
+     * container. Structure, not names: with two such fields, or the password
+     * in more than one container, nothing is taken.
+     */
+    private fun <N> pairedUsername(undeclared: List<Pair<N, N?>>, passwordParents: Set<N>): N? {
+        val container = passwordParents.singleOrNull() ?: return null
+        return undeclared.filter { (_, parent) -> parent == container }.singleOrNull()?.first
     }
 
     /** `getWebDomain()` is documented as a bare host; scheme, port and path are stripped all the same. */

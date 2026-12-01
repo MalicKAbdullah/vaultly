@@ -207,4 +207,26 @@ class FormParserTest {
         assertEquals(form.passwordLabels(), form.currentPasswords.map { it.label })
         assertEquals("pw", form.submittedPassword { if (it.label == "password") "pw" else null })
     }
+
+    @Test
+    fun `a native username without a hint is found by its email input type`() {
+        val form = parse("native_login_email_type")
+        assertEquals(listOf("field_a"), form.usernameLabels())
+        assertEquals(listOf("field_b"), form.passwordLabels())
+    }
+
+    @Test
+    fun `a native username without a hint is the one text field beside the password`() {
+        // The search box outside the login container is not paired.
+        val form = parse("native_login_no_hints")
+        assertEquals(listOf("account"), form.usernameLabels())
+        assertEquals(listOf("secret"), form.passwordLabels())
+    }
+
+    @Test
+    fun `two undeclared text fields beside the password are not guessed between`() {
+        val form = parse("native_login_ambiguous")
+        assertEquals(emptyList<String>(), form.usernameLabels())
+        assertEquals(listOf("secret"), form.passwordLabels())
+    }
 }
