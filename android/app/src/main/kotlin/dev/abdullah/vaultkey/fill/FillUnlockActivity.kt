@@ -144,7 +144,11 @@ class FillUnlockActivity : FragmentActivity() {
         if (formKind != FormKind.LOGIN) return showSection(opened)
         records = opened
         lastUsedId = RememberedChoices(this).get(target)
-        when (val plan = FillPlan.of(records, target, lastUsedId, needsCode = usernameIds.isEmpty() && passwordIds.isEmpty())) {
+        val sisterHosts = when (val t = target) {
+            is RequestTarget.Web -> EquivalentDomains.get(this).expand(t.host)
+            is RequestTarget.App -> emptySet()
+        }
+        when (val plan = FillPlan.of(records, target, lastUsedId, usernameIds.isEmpty() && passwordIds.isEmpty(), sisterHosts)) {
             is FillPlan.Fill -> fill(plan.record, remember = false, keepReady = true)
             is FillPlan.Choose -> showList(plan.ranked)
         }

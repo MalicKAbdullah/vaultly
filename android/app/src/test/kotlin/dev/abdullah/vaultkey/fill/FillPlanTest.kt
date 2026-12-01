@@ -55,6 +55,19 @@ class FillPlanTest {
     }
 
     @Test
+    fun `an account on a sister domain is listed and stops a lone exact match from filling`() {
+        val entries = listOf(
+            record("personal", "https://accounts.google.com", title = "Personal"),
+            record("work", "https://gmail.com", title = "Work"),
+            record("gh", "https://github.com", title = "GitHub"),
+        )
+        val sisters = setOf("accounts.google.com", "google.com", "gmail.com", "youtube.com", "googleapis.com")
+        val plan = FillPlan.of(entries, google, null, sisterHosts = sisters)
+        assertEquals(listOf("personal", "work"), (plan as FillPlan.Choose).ranked.map { it.id })
+        assertEquals("personal", (FillPlan.of(entries, google, null) as FillPlan.Fill).record.id)
+    }
+
+    @Test
     fun `a last-used id that no longer exists changes nothing`() {
         val plan = FillPlan.of(googleAccounts, google, "gone")
         assertEquals(5, (plan as FillPlan.Choose).ranked.size)
