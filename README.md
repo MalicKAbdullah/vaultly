@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🔐 Vaultly
+# 🔐 Vaultly: offline password manager for Android with autofill and 2FA
 
 ### A password manager you actually own.
 
@@ -11,6 +11,9 @@ Master-password + biometric unlock, one-tap autofill, and 2FA codes — all offl
 ![Built with Flutter](https://img.shields.io/badge/Built%20with-Flutter-027DFD?style=flat-square&logo=flutter)
 ![Privacy](https://img.shields.io/badge/Data-Offline%20%26%20Encrypted-34D399?style=flat-square)
 ![Trackers](https://img.shields.io/badge/Trackers-0-34D399?style=flat-square)
+
+[![Get it on Offlyne](https://img.shields.io/badge/Get_it_on-Offlyne-7341E6?style=for-the-badge)](https://offlyne-store.vercel.app/vaultly)
+[![Download APK](https://img.shields.io/github/v/release/MalicKAbdullah/vaultly?label=Download%20APK&style=for-the-badge&color=7341E6)](https://github.com/MalicKAbdullah/vaultly/releases/latest)
 
 </div>
 
