@@ -171,12 +171,16 @@ final updateAutoCheckProvider = FutureProvider<bool>(
       'false',
 );
 
-/// The pending update (null in store builds, or when disabled, up to date,
-/// or offline).
+/// The newer release found by the background check; null when there is none
+/// or the check is off, skipped in store builds, or failed (a failed check
+/// stays silent).
 final updateCheckProvider = FutureProvider<UpdateInfo?>((ref) async {
   if (storeBuild) return null;
   if (!await ref.watch(updateAutoCheckProvider.future)) return null;
-  return ref.watch(updateServiceProvider).check();
+  return switch (await ref.watch(updateServiceProvider).check()) {
+    UpdateAvailable(:final info) => info,
+    UpToDate() || UpdateCheckFailed() => null,
+  };
 });
 
 /// Session-only dismissal of the update banner.
