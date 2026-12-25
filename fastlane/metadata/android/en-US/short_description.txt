@@ -1,1 +1,1 @@
-Offline password manager: passkeys, 2FA codes, autofill and encrypted sync
+Offline password manager with autofill, 2FA codes, passkeys and Wi-Fi sync
