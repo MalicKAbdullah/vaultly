@@ -1,108 +1,97 @@
 package dev.abdullah.vaultkey.vault
 
-import org.json.JSONArray
+import dev.abdullah.vaultkey.bundledSites
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class EntryMatcherTest {
+    private val matcher = EntryMatcher(bundledSites)
 
-    private val vault = VaultFileReader.parse(javaClass.getResource("/vault.json")!!.readText())
+    private fun record(id: String, url: String, title: String = id) =
+        VaultRecord(id, title, "user-$id", "pw-$id", url, "login", null, false)
 
-    private fun record(id: String, url: String, title: String = id, passkey: Boolean = false) =
-        VaultRecord(id, title, "user-$id", "pw-$id", url, "login", null, passkey)
+    private fun web(host: String, linked: Set<String> = emptySet()) = MatchTarget(host, null, linkedIds = linked)
+    private fun app(pkg: String, hosts: Set<String> = emptySet(), linked: Set<String> = emptySet()) =
+        MatchTarget(null, pkg, hosts, linked)
+
+    private fun match(url: String, target: MatchTarget, title: String = "x") = matcher.match(record("x", url, title), target)
 
     @Test
-    fun `ranks like the Dart matcher on the shared vectors`() {
-        val cases = JSONArray(javaClass.getResource("/matcher_vectors.json")!!.readText())
-        for (i in 0 until cases.length()) {
-            val case = cases.getJSONObject(i)
-            val domain = if (case.has("domain")) case.getString("domain") else null
-            val pkg = if (case.has("package")) case.getString("package") else null
-            val expected = case.getJSONArray("ranked").let { a -> List(a.length()) { a.getString(it) } }
-            assertEquals("domain=$domain package=$pkg", expected, EntryMatcher.rank(vault, domain, pkg, null).map { it.id })
-        }
+    fun `an entry belongs to its own host and its owner's other hosts`() {
+        assertEquals(Match.SAME_HOST, match("https://www.github.com/login", web("github.com")))
+        assertEquals(Match.SAME_SITE, match("google.com", web("accounts.google.com")))
+        assertEquals(Match.SAME_SITE, match("mail.google.com", web("accounts.google.com")))
+        assertEquals(Match.SISTER_SITE, match("youtube.com", web("accounts.google.com")))
     }
 
     @Test
-    fun `one exact host match and nothing else fills without a list`() {
-        val entries = listOf(record("x", "github.com"), record("y", "bank.example"))
-        assertEquals("x", EntryMatcher.confirmed(entries, "github.com", null)?.id)
+    fun `look-alikes and neighbours on a shared suffix do not`() {
+        assertNull(match("github.com", web("notgithub.com")))
+        assertNull(match("github.com", web("github.com.evil.org")))
+        assertNull(match("ann.github.io", web("bob.github.io")))
+        assertNull(match("one.co.uk", web("two.co.uk")))
     }
 
     @Test
-    fun `an exact match with a related-domain rival shows the list`() {
-        // accounts.google.com is exact for a2, google.com is a parent for a3.
-        assertNull(EntryMatcher.confirmed(vault, "accounts.google.com", null))
+    fun `one company's separate account systems are separate`() {
+        assertNull(match("facebook.com", web("instagram.com")))
     }
 
     @Test
-    fun `an exact match with a sibling-subdomain or title-only rival shows the list`() {
-        val entries = listOf(
-            record("x", "accounts.google.com"),
-            record("y", "mail.google.com", title = "Google"),
-            record("z", "", title = "Google"),
-        )
-        assertNull(EntryMatcher.confirmed(entries, "accounts.google.com", null))
+    fun `a title is never evidence`() {
+        // "Mail" on mail.bigco.test, "Login helper" on login.nowhere.test.
+        assertNull(match("", web("mail.bigco.test"), title = "Mail"))
+        assertNull(match("other.test", web("mail.bigco.test"), title = "Mail"))
+        assertNull(match("", web("login.nowhere.test"), title = "Login helper"))
+        assertNull(match("", app("com.github.android"), title = "GitHub"))
     }
 
     @Test
-    fun `a subdomain-only match shows the list`() {
-        val entries = listOf(record("x", "example.com"))
-        assertNull(EntryMatcher.confirmed(entries, "login.example.com", null))
+    fun `a package name that reads like a site is never evidence`() {
+        assertNull(match("github.com", app("com.github.evil")))
+        assertNull(match("github.com", app("com.github.android")))
     }
 
     @Test
-    fun `a title-only match shows the list`() {
-        val entries = listOf(record("x", "", title = "GitHub backup"))
-        assertNull(EntryMatcher.confirmed(entries, "github.com", null))
-    }
-
-    @Test
-    fun `an app always gets the list`() {
-        assertNull(EntryMatcher.confirmed(listOf(record("x", "github.com")), null, "com.github.android"))
-    }
-
-    @Test
-    fun `passkey-only entries are never filled`() {
-        assertNull(EntryMatcher.confirmed(listOf(record("x", "webauthn.io", passkey = true)), "webauthn.io", null))
-    }
-
-    @Test
-    fun `look-alike hosts are not related`() {
-        assertEquals(0, EntryMatcher.score(record("x", "github.com"), "notgithub.com", null, null))
-        assertEquals(EntryMatcher.RELATED_HOST, EntryMatcher.score(record("x", "google.com"), "accounts.google.com", null, null))
-    }
-
-    @Test
-    fun `a title naming a label of the page's host matches below the host`() {
-        assertEquals(EntryMatcher.TITLE_LABEL, EntryMatcher.score(record("x", "", title = "Google"), "accounts.google.com", null, null))
-        assertEquals(EntryMatcher.TITLE_LABEL, EntryMatcher.score(record("x", "", title = "GitHub backup"), "github.com", null, null))
-        // Whole words only, and never the top-level domain.
-        assertEquals(0, EntryMatcher.score(record("x", "", title = "Googlers"), "google.com", null, null))
-        assertEquals(0, EntryMatcher.score(record("x", "", title = "shop.com"), "bank.com", null, null))
-    }
-
-    @Test
-    fun `an app matches the site its package declares in reverse`() {
-        val github = record("x", "https://github.com/login")
-        assertEquals(EntryMatcher.PACKAGE_DOMAIN, EntryMatcher.score(github, null, "com.github.android", null))
-        assertEquals(EntryMatcher.PACKAGE_DOMAIN, EntryMatcher.score(record("g", "accounts.google.com"), null, "com.google.android.gm", null))
-        assertEquals(EntryMatcher.PACKAGE_DOMAIN, EntryMatcher.score(record("b", "bank.co.uk"), null, "uk.co.bank.app", null))
-        assertEquals(0, EntryMatcher.score(github, null, "org.unrelated.app", null))
-    }
-
-    @Test
-    fun `an app matches a title that holds its label`() {
-        assertEquals(EntryMatcher.TITLE_APP_LABEL, EntryMatcher.score(record("x", "", title = "My GitHub"), null, "io.example.client", "GitHub"))
-        assertEquals(0, EntryMatcher.score(record("x", "", title = "GitHubber"), null, "io.example.client", "GitHub"))
+    fun `an app's websites are those Android verified`() {
+        val github = app("com.github.android", hosts = setOf("github.com"))
+        assertEquals(Match.APP_SITE, match("github.com", github))
+        assertEquals(Match.APP_SITE, match("gist.github.com", github))
+        assertNull(match("gitlab.com", github))
     }
 
     @Test
     fun `an app matches the entry saved for its package`() {
-        val entry = record("x", "androidapp://com.example.bank")
-        assertEquals(EntryMatcher.SAME_APP, EntryMatcher.score(entry, null, "com.example.bank", null))
-        assertEquals(0, EntryMatcher.score(entry, null, "com.example.bank.clone", null))
-        assertEquals(0, EntryMatcher.score(entry, "com.example.bank", null, null))
+        assertEquals(Match.SAME_APP, match("androidapp://com.example.bank", app("com.example.bank")))
+        assertNull(match("androidapp://com.example.bank", app("com.example.bank.clone")))
+        assertNull(match("androidapp://com.example.bank", web("com.example.bank")))
+    }
+
+    @Test
+    fun `an email address as the website names no site`() {
+        assertNull(match("", web("gmail.com"), title = "ann@gmail.com"))
+    }
+
+    @Test
+    fun `an entry the user chose here belongs here`() {
+        assertEquals(Match.LINKED, match("other.org", web("shop.test", linked = setOf("x"))))
+        assertEquals(Match.LINKED, match("androidapp://a.b", app("a.b", linked = setOf("x"))))
+        assertEquals(Match.SAME_HOST, match("shop.test", web("shop.test", linked = setOf("x"))))
+    }
+
+    @Test
+    fun `the list runs from the surest match to the loosest, then by title`() {
+        val entries = listOf(
+            record("sister", "youtube.com", "A"),
+            record("site", "google.com", "B"),
+            record("hostZ", "accounts.google.com", "Z"),
+            record("hostC", "accounts.google.com", "c"),
+            record("none", "github.com", "A"),
+        )
+        assertEquals(
+            listOf("hostC", "hostZ", "site", "sister"),
+            matcher.rank(entries, web("accounts.google.com")).map { it.first.id },
+        )
     }
 }

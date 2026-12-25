@@ -48,7 +48,7 @@ class CredentialRequestScreen extends ConsumerWidget {
           ),
           // Closing with no message is "not now"; a stored password is
           // reported to the asking app.
-          onFinish: (message) {
+          onFinish: (message, _) {
             final notifier = ref.read(credentialRequestProvider.notifier);
             return message == null
                 ? notifier.cancel()

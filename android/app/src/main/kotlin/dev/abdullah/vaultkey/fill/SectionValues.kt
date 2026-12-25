@@ -6,6 +6,14 @@ import dev.abdullah.vaultkey.vault.IdentityRecord
 /** The values for a card or address form: each named field gets its part of the record. */
 object SectionValues {
 
+    /** [roles] pairs a [CardField] or [AddressField] name with the field that has it, as [kind] says. */
+    fun <K> of(kind: FormKind, card: CardRecord?, identity: IdentityRecord?, roles: List<Pair<String, K>>): Map<K, String> =
+        when (kind) {
+            FormKind.CARD -> card(card!!, roles.associate { CardField.valueOf(it.first) to it.second })
+            FormKind.ADDRESS -> address(identity!!, roles.associate { AddressField.valueOf(it.first) to it.second })
+            FormKind.LOGIN -> error("A login has no section fields")
+        }
+
     fun <K> card(card: CardRecord, fields: Map<CardField, K>): Map<K, String> {
         val month = card.expMonth.padStart(2, '0')
         val year4 = if (card.expYear.length == 2) "20${card.expYear}" else card.expYear

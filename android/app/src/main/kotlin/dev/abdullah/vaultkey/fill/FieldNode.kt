@@ -46,6 +46,9 @@ class ViewFieldNode(private val node: AssistStructure.ViewNode) : FieldNode<View
     override val isVisible: Boolean get() = node.visibility == View.VISIBLE
     override val webDomain: String? get() = node.webDomain
 
+    /** Whether the view says it has the focus: before Android 10, the only sign of what the user tapped. */
+    val isFocused: Boolean get() = node.isFocused
+
     override val inputAttributes: Map<String, String>
         get() {
             val info = node.htmlInfo ?: return emptyMap()

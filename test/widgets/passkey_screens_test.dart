@@ -30,6 +30,7 @@ void main() {
         overrides: [
           vaultEntriesProvider.overrideWith(() => FakeVaultNotifier(entries)),
           credentialBridgeProvider.overrideWithValue(bridge),
+          entryMatchingProvider.overrideWithValue(FakeEntryMatching()),
           secureStorageProvider.overrideWithValue(FakeSecureStorage()),
           systemClipboardProvider.overrideWithValue(FakeClipboard()),
           clockProvider.overrideWithValue(FixedClock(DateTime(2026, 10, 27))),

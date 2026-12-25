@@ -47,16 +47,23 @@ void main() {
     ),
   ];
 
+  const twoAccounts = AutofillPlan(
+    ranked: ['gh', 'gh-2fa'],
+    answerable: {'gh', 'gh-2fa', 'bank'},
+  );
+
   group('AutofillPickerScreen', () {
     late FakeAutofillBridge bridge;
 
     Future<void> pumpPicker(
       WidgetTester tester, {
       AutofillFillRequest? request,
+      AutofillPlan plan = twoAccounts,
     }) async {
       bridge = FakeAutofillBridge(
-        request: request ?? const AutofillFillRequest(domain: 'github.com'),
-      );
+        request:
+            request ?? const AutofillFillRequest(targetLabel: 'github.com'),
+      )..planFor = (_) => plan;
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -72,62 +79,67 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('pre-filters the list by the requesting domain',
-        (tester) async {
+    testWidgets('lists the entries that belong here, best first', (
+      tester,
+    ) async {
       await pumpPicker(tester);
       expect(find.text('GitHub'), findsOneWidget);
+      expect(find.text('GitHub work'), findsOneWidget);
       expect(find.text('Bank of Dartland'), findsNothing);
-      expect(find.textContaining('github.com'), findsOneWidget);
+      await tester.tap(find.text('GitHub'));
+      await tester.pumpAndSettle();
+      expect(bridge.completed!.entry.id, 'gh');
+      expect(bridge.completed!.belongsHere, isTrue);
     });
 
-    testWidgets('falls back to the full list when nothing matches',
-        (tester) async {
+    testWidgets('the only entry that belongs here fills without a tap', (
+      tester,
+    ) async {
       await pumpPicker(
         tester,
-        request: const AutofillFillRequest(domain: 'unknown.example'),
+        plan: const AutofillPlan(fill: 'gh', answerable: {'gh', 'bank'}),
       );
-      expect(find.text('GitHub'), findsOneWidget);
-      expect(find.text('Bank of Dartland'), findsOneWidget);
+      expect(bridge.completed!.entry.id, 'gh');
     });
 
-    testWidgets('searching looks through the whole vault', (tester) async {
+    testWidgets('no match shows no entries, only the way to search', (
+      tester,
+    ) async {
+      await pumpPicker(
+        tester,
+        request: const AutofillFillRequest(targetLabel: 'unknown.example'),
+        plan: const AutofillPlan(answerable: {'gh', 'gh-2fa', 'bank'}),
+      );
+      expect(find.text('No login saved for unknown.example'), findsOneWidget);
+      expect(find.text('GitHub'), findsNothing);
+      expect(find.text('Bank of Dartland'), findsNothing);
+    });
+
+    testWidgets('an entry saved for another site asks before it fills', (
+      tester,
+    ) async {
       await pumpPicker(tester);
       await tester.enterText(find.byType(TextField), 'bank');
       await tester.pumpAndSettle();
-      expect(find.text('Bank of Dartland'), findsOneWidget);
-      expect(find.text('GitHub'), findsNothing);
-    });
-
-    testWidgets('picking an entry hands its credentials to the platform',
-        (tester) async {
-      await pumpPicker(tester);
-      await tester.tap(find.text('GitHub'));
+      await tester.tap(find.text('Bank of Dartland'));
       await tester.pumpAndSettle();
-
-      expect(bridge.completed, isNotNull);
-      expect(bridge.completed!.username, 'octocat');
-      expect(bridge.completed!.password, 'gh-secret');
-      expect(bridge.completed!.totp, isNull);
+      expect(bridge.completed, isNull);
+      expect(find.textContaining('saved for bank.example'), findsOneWidget);
+      await tester.tap(find.text('Use once'));
+      await tester.pumpAndSettle();
+      expect(bridge.completed!.entry.id, 'bank');
+      expect(bridge.completed!.belongsHere, isFalse);
     });
 
-    testWidgets(
-        'a code page lists only entries with a 2FA secret and fills '
-        'from it', (tester) async {
+    testWidgets('searching finds only entries that can answer', (tester) async {
       await pumpPicker(
         tester,
-        request:
-            const AutofillFillRequest(domain: 'github.com', codeOnly: true),
+        plan: const AutofillPlan(ranked: ['gh-2fa'], answerable: {'gh-2fa'}),
       );
-      expect(find.text('GitHub'), findsNothing);
-      expect(find.text('GitHub work'), findsOneWidget);
-      await tester.tap(find.text('GitHub work'));
+      await tester.enterText(find.byType(TextField), 'github');
       await tester.pumpAndSettle();
-      expect(bridge.completed!.totp, {
-        'secret': 'JBSWY3DPEHPK3PXP',
-        'algorithm': TotpAlgorithm.sha1.label,
-        'digits': 6,
-        'period': 30,
-      });
+      expect(find.text('GitHub work'), findsOneWidget);
+      expect(find.text('GitHub'), findsNothing);
     });
 
     testWidgets('the close button abandons the fill request', (tester) async {
@@ -167,8 +179,8 @@ void main() {
       ).save(entries, setup.key, setup.salt);
 
       final bridge = FakeAutofillBridge(
-        request: const AutofillFillRequest(domain: 'github.com'),
-      );
+        request: const AutofillFillRequest(targetLabel: 'github.com'),
+      )..planFor = (_) => twoAccounts;
 
       await tester.pumpWidget(
         ProviderScope(
@@ -210,8 +222,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(bridge.completed, isNotNull);
-      expect(bridge.completed!.username, 'octocat');
-      expect(bridge.completed!.password, 'gh-secret');
+      expect(bridge.completed!.entry.id, 'gh');
     });
   });
 }

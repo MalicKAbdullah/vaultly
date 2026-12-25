@@ -9,19 +9,35 @@ import android.provider.Settings
 import android.view.WindowManager
 import android.view.autofill.AutofillId
 import android.view.autofill.AutofillManager
+import dev.abdullah.vaultkey.fill.AppLabel
+import dev.abdullah.vaultkey.fill.ChromeAutofill
 import dev.abdullah.vaultkey.fill.DatasetFactory
+import dev.abdullah.vaultkey.fill.FillAnswer
+import dev.abdullah.vaultkey.fill.FillPlan
+import dev.abdullah.vaultkey.fill.FillRequestIntents
 import dev.abdullah.vaultkey.fill.FillSession
-import dev.abdullah.vaultkey.fill.FillValues
 import dev.abdullah.vaultkey.fill.FillSessionChannel
+import dev.abdullah.vaultkey.fill.FillTargets
 import dev.abdullah.vaultkey.fill.FixTarget
+import dev.abdullah.vaultkey.fill.FormKind
+import dev.abdullah.vaultkey.fill.LoginFields
+import dev.abdullah.vaultkey.fill.MatchChannel
 import dev.abdullah.vaultkey.fill.PendingSave
+import dev.abdullah.vaultkey.fill.RecentFill
 import dev.abdullah.vaultkey.fill.RememberedChoices
+import dev.abdullah.vaultkey.fill.RequestTarget
+import dev.abdullah.vaultkey.fill.SectionValues
 import dev.abdullah.vaultkey.print.EmergencyKitPrinter
-import dev.abdullah.vaultkey.vault.Totp
-import dev.abdullah.vaultkey.vault.TotpParams
+import dev.abdullah.vaultkey.vault.EntryMatcher
+import dev.abdullah.vaultkey.vault.Sites
+import dev.abdullah.vaultkey.vault.VaultFileReader
+import dev.abdullah.vaultkey.vault.VaultRecord
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.Executors
 
 // FlutterFragmentActivity is required by local_auth (biometric prompt).
 class MainActivity : FlutterFragmentActivity() {
@@ -29,21 +45,16 @@ class MainActivity : FlutterFragmentActivity() {
     companion object {
         const val EXTRA_AUTOFILL = "vaultly_autofill"
         const val EXTRA_SAVE = "vaultly_save"
-        const val EXTRA_AUTOFILL_PACKAGE = "vaultly_autofill_package"
-        const val EXTRA_AUTOFILL_DOMAIN = "vaultly_autofill_domain"
-        const val EXTRA_AUTOFILL_USERNAME_IDS = "vaultly_autofill_username_ids"
-        const val EXTRA_AUTOFILL_PASSWORD_IDS = "vaultly_autofill_password_ids"
-        const val EXTRA_AUTOFILL_CODE_IDS = "vaultly_autofill_code_ids"
 
         private const val CHANNEL = "vaultly/autofill"
     }
 
     /** Fill request this activity was launched to answer, when any. */
-    private var autofillPackage: String? = null
-    private var autofillDomain: String? = null
-    private var usernameIds: ArrayList<AutofillId> = arrayListOf()
-    private var passwordIds: ArrayList<AutofillId> = arrayListOf()
-    private var codeIds: ArrayList<AutofillId> = arrayListOf()
+    private lateinit var target: RequestTarget
+    private lateinit var fields: LoginFields<AutofillId>
+    private var form = FormKind.LOGIN
+    private var roles: List<Pair<String, AutofillId>> = emptyList()
+    private val worker = Executors.newSingleThreadExecutor()
     private var isAutofillFlow = false
     private var isSaveFlow = false
 
@@ -58,6 +69,7 @@ class MainActivity : FlutterFragmentActivity() {
         // A save the user walked away from must not leave the captured
         // password behind in memory.
         if (isFinishing && isSaveFlow) PendingSave.clear()
+        worker.shutdown()
         super.onDestroy()
     }
 
@@ -66,20 +78,15 @@ class MainActivity : FlutterFragmentActivity() {
         readAutofillIntent(intent)
     }
 
-    @Suppress("DEPRECATION")
     private fun readAutofillIntent(intent: Intent?) {
         if (intent?.getBooleanExtra(EXTRA_SAVE, false) == true) isSaveFlow = true
         if (intent == null || !intent.getBooleanExtra(EXTRA_AUTOFILL, false)) return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         isAutofillFlow = true
-        autofillPackage = intent.getStringExtra(EXTRA_AUTOFILL_PACKAGE)
-        autofillDomain = intent.getStringExtra(EXTRA_AUTOFILL_DOMAIN)
-        usernameIds =
-            intent.getParcelableArrayListExtra(EXTRA_AUTOFILL_USERNAME_IDS) ?: arrayListOf()
-        passwordIds =
-            intent.getParcelableArrayListExtra(EXTRA_AUTOFILL_PASSWORD_IDS) ?: arrayListOf()
-        codeIds =
-            intent.getParcelableArrayListExtra(EXTRA_AUTOFILL_CODE_IDS) ?: arrayListOf()
+        target = FillRequestIntents.target(intent)
+        fields = FillRequestIntents.fields(intent)
+        form = FillRequestIntents.form(intent)
+        roles = FillRequestIntents.roles(intent)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -90,28 +97,21 @@ class MainActivity : FlutterFragmentActivity() {
             .setMethodCallHandler(CredentialChannel(this))
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, FillSessionChannel.CHANNEL)
             .setMethodCallHandler(FillSessionChannel(this))
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, MatchChannel.CHANNEL)
+            .setMethodCallHandler(MatchChannel(this))
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, EmergencyKitPrinter.CHANNEL)
             .setMethodCallHandler(EmergencyKitPrinter(this))
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "getPendingRequest" -> result.success(pendingRequest())
+                    "planFill" -> planFill(call.argument<String>("entries")!!, result)
                     "complete" -> {
-                        val totp = call.argument<Map<String, Any>>("totp")?.let {
-                            TotpParams(
-                                secret = it["secret"] as String,
-                                algorithm = it["algorithm"] as String,
-                                digits = it["digits"] as Int,
-                                period = it["period"] as Int,
-                            )
-                        }
-                        result.success(
-                            completeAutofill(
-                                call.argument<String>("username")!!,
-                                call.argument<String>("password")!!,
-                                totp,
-                            ),
+                        completeAutofill(
+                            VaultFileReader.record(JSONObject(call.argument<String>("entry")!!)),
+                            remember = call.argument<Boolean>("remember")!!,
                         )
+                        result.success(null)
                     }
                     "cancel" -> {
                         cancelAutofill()
@@ -119,12 +119,14 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                     "pendingSave" -> result.success(pendingSave())
                     "finishSave" -> {
-                        finishSave(call.argument<String>("message"))
+                        finishSave(call.argument<String>("message"), call.argument<String>("entryId"))
                         result.success(null)
                     }
                     "isSupported" -> result.success(isAutofillSupported())
                     "isEnabled" -> result.success(isVaultlyAutofillEnabled())
                     "openSettings" -> result.success(openAutofillSettings())
+                    "browsersNotUsingAutofill" -> result.success(ChromeAutofill.browsersIgnoringServices(this))
+                    "openBrowserSettings" -> result.success(ChromeAutofill.openSettings(this, call.argument<String>("package")!!))
                     "forgetFillState" -> {
                         RememberedChoices(this).clear()
                         FillSession.wipe()
@@ -142,16 +144,19 @@ class MainActivity : FlutterFragmentActivity() {
         return mapOf(
             "username" to String(capture.username),
             "password" to String(capture.password),
-            "host" to capture.host,
-            "package" to capture.packageName,
+            "host" to (capture.target as? RequestTarget.Web)?.host,
+            "package" to (capture.target as? RequestTarget.App)?.packageName,
             "sourceName" to capture.sourceName,
             "fixEntryId" to capture.fixEntryId,
         )
     }
 
-    /** Ends the save: drops the held login and closes Vaultly, back to the page. */
-    private fun finishSave(message: String?) {
+    /** Ends the save: links [entryId], the entry that holds the login now, to the page; drops the held login and closes Vaultly, back to the page. */
+    private fun finishSave(message: String?, entryId: String?) {
         isSaveFlow = false
+        // The user just signed in here with this very login.
+        val capture = PendingSave.get()
+        if (entryId != null && capture != null) RememberedChoices(this).put(capture.target, entryId)
         PendingSave.clear()
         if (message != null) android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
         finish()
@@ -160,35 +165,62 @@ class MainActivity : FlutterFragmentActivity() {
     private fun pendingRequest(): Map<String, Any?>? {
         if (!isAutofillFlow) return null
         return mapOf(
-            "package" to autofillPackage,
-            "domain" to autofillDomain,
-            "codeOnly" to (usernameIds.isEmpty() && passwordIds.isEmpty() && codeIds.isNotEmpty()),
+            "targetLabel" to when (val t = target) {
+                is RequestTarget.Web -> t.host
+                is RequestTarget.App -> AppLabel.of(this, t.packageName)
+            },
+            "form" to form.name,
         )
     }
 
     /**
-     * Fills the request's fields from the picked entry (username, password
-     * and the current 2FA code, as the fingerprint sheet does) and hands the
-     * dataset back as EXTRA_AUTHENTICATION_RESULT, which reaches the page
-     * through [FillUnlockActivity]'s FORWARD_RESULT when it handed off here.
-     * Returns false when the entry has nothing for the request's fields.
+     * What to do with the unlocked vault: [entriesJson] is every entry, and
+     * the answer names the entry to fill without asking, if there is one,
+     * the entries that belong here in order, and all that could answer.
      */
-    private fun completeAutofill(username: String, password: String, totp: TotpParams?): Boolean {
-        if (!isAutofillFlow || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
-        val answerable = usernameIds.isNotEmpty() || passwordIds.isNotEmpty() || (codeIds.isNotEmpty() && totp != null)
-        if (!answerable) return false
-        isAutofillFlow = false
-        // A code about to expire could lapse before the site checks it: wait for the next one.
-        val wait = if (codeIds.isNotEmpty() && totp != null) Totp.waitBeforeUse(totp, System.currentTimeMillis()) else 0L
-        window.decorView.postDelayed({
-            val filled = FillValues.of(
-                username, password, totp, usernameIds, passwordIds, codeIds, System.currentTimeMillis(),
+    private fun planFill(entriesJson: String, result: MethodChannel.Result) {
+        worker.execute {
+            val json = JSONArray(entriesJson)
+            val records = List(json.length()) { VaultFileReader.record(json.getJSONObject(it)) }
+            val answerable = records.filter {
+                if (form == FormKind.LOGIN) FillPlan.canAnswer(it, fields) else FillPlan.canAnswer(it, form)
+            }
+            val plan = if (form == FormKind.LOGIN) {
+                FillPlan.login(
+                    records,
+                    FillTargets.facts(this, target),
+                    EntryMatcher(Sites.get(this)),
+                    lastUsedId = RememberedChoices(this).of(target).firstOrNull(),
+                    fields,
+                    askedAgain = RecentFill.covers(target, fields) || FillSession.current(target) != null,
+                )
+            } else {
+                FillPlan.section(records, form)
+            }
+            val answer = mapOf(
+                "fill" to (plan as? FillPlan.Fill)?.record?.id,
+                "ranked" to (plan as? FillPlan.Choose)?.ranked.orEmpty().map { it.id },
+                "answerable" to answerable.map { it.id },
             )
-            val dataset = DatasetFactory.filled(this, "Vaultly", filled.values)
-            setResult(Activity.RESULT_OK, Intent().putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, dataset))
-            finish()
-        }, wait)
-        return true
+            runOnUiThread { result.success(answer) }
+        }
+    }
+
+    /**
+     * Fills the request's fields from the picked entry, as the fingerprint
+     * sheet does. The answer reaches the page through [FillUnlockActivity]'s
+     * FORWARD_RESULT when it handed off here. [remember] makes the entry
+     * belong to the page or app from now on.
+     */
+    private fun completeAutofill(record: VaultRecord, remember: Boolean) {
+        check(isAutofillFlow) { "No fill request is pending" }
+        isAutofillFlow = false
+        if (form != FormKind.LOGIN) {
+            val values = SectionValues.of(form, record.card, record.identity, roles)
+            return FillAnswer.give(this, DatasetFactory.filled(this, "Vaultly", values))
+        }
+        if (remember) RememberedChoices(this).put(target, record.id)
+        FillAnswer.login(this, target, fields, record, belongsHere = remember)
     }
 
     private fun cancelAutofill() {

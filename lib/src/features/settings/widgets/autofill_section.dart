@@ -48,6 +48,21 @@ class _AutofillSectionState extends ConsumerState<AutofillSection>
     }
   }
 
+  Future<void> _openBrowserSettings(String package, String name) async {
+    final opened =
+        await ref.read(autofillBridgeProvider).openBrowserSettings(package);
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'In $name, open Settings, then Autofill services, and choose '
+            '"Autofill using another service".',
+          ),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final status = ref.watch(autofillStatusProvider).valueOrNull;
@@ -61,6 +76,27 @@ class _AutofillSectionState extends ConsumerState<AutofillSection>
       children: [
         const SizedBox(height: AppSpacing.lg),
         const SectionHeader(title: 'Autofill'),
+        // Until this is done, the browser never asks Vaultly and suggests
+        // whatever was typed into it before.
+        for (final MapEntry(key: package, value: name)
+            in status.browsersToSetUp.entries) ...[
+          AppBanner(
+            kind: BannerKind.warning,
+            icon: Icons.public_rounded,
+            title: '$name is not using Vaultly yet',
+            message: 'In $name, choose "Autofill using another service", then '
+                'restart it. Until then $name shows its own suggestions, such '
+                'as email addresses you typed before.',
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          VaultButton(
+            compact: true,
+            icon: Icons.open_in_new_rounded,
+            label: 'Open $name settings',
+            onPressed: () => _openBrowserSettings(package, name),
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
         RowGroup(
           separatorIndent: AppSpacing.md,
           children: [
@@ -83,7 +119,8 @@ class _AutofillSectionState extends ConsumerState<AutofillSection>
                 children: [
                   Text(
                     enabled
-                        ? 'Login forms offer "Unlock Vaultly to fill".'
+                        ? 'Tap a login field, then "Vaultly" above the '
+                            'keyboard or below the field.'
                         : 'Turn it on to fill logins in apps and websites '
                             'without copying and pasting.',
                     style: AppTextStyles.bodySmall.copyWith(

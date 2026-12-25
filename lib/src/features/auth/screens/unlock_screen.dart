@@ -7,6 +7,7 @@ import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vaultkey/src/core/di.dart';
+import 'package:vaultkey/src/features/autofill/providers/autofill_providers.dart';
 import 'package:vaultkey/src/features/auth/providers/auth_providers.dart';
 import 'package:vaultkey/src/features/auth/services/master_auth_service.dart';
 import 'package:vaultkey/src/features/auth/widgets/recovery_key_scanner.dart';
@@ -80,6 +81,15 @@ class _UnlockScreenState extends ConsumerState<UnlockScreen> {
       _supportProbed = true;
     });
     if (!supported) {
+      _passwordFocus.requestFocus();
+      return;
+    }
+
+    // A fill request reaches this screen only after its own fingerprint
+    // prompt was turned down for the master password.
+    final fillRequest = await ref.read(autofillRequestProvider.future);
+    if (!mounted) return;
+    if (fillRequest != null) {
       _passwordFocus.requestFocus();
       return;
     }

@@ -1,6 +1,4 @@
-import 'package:vaultkey/src/core/interfaces/autofill_bridge.dart';
 import 'package:vaultkey/src/core/interfaces/credential_bridge.dart';
-import 'package:vaultkey/src/features/autofill/services/autofill_matcher.dart';
 import 'package:vaultkey/src/features/passkeys/models/passkey_credential.dart';
 import 'package:vaultkey/src/features/vault/models/vault_entry.dart';
 
@@ -61,23 +59,15 @@ abstract final class PasskeyVault {
     return null;
   }
 
-  /// Saved logins that match the asking site or app and can be handed
-  /// over (both a username and a password).
-  static List<VaultEntry> passwordsFor(
-    List<VaultEntry> entries,
-    CredentialListingRequest request,
-  ) {
-    if (!request.wantsPasswords) return const [];
-    final candidates = [
-      for (final e in entries)
-        if (e.passkey == null && e.username.isNotEmpty && e.password.isNotEmpty)
-          e,
-    ];
-    return AutofillMatcher.rank(
-      candidates,
-      AutofillFillRequest(domain: request.domain, package: request.package),
-    );
-  }
+  /// The entries that can be handed over as a password: both a username and
+  /// a password.
+  static List<VaultEntry> withPassword(List<VaultEntry> entries) => [
+        for (final e in entries)
+          if (e.passkey == null &&
+              e.username.isNotEmpty &&
+              e.password.isNotEmpty)
+            e,
+      ];
 
   /// The vault with the new passkey added, replacing any passkey for the
   /// same account.

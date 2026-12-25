@@ -51,7 +51,12 @@ final class CredentialRequestNotifier
         for (final e in PasskeyVault.passkeysFor(entries, request.rpIds))
           e.passkey!,
       ],
-      passwords: PasskeyVault.passwordsFor(entries, request),
+      passwords: request.wantsPasswords
+          ? await ref.read(entryMatchingProvider).rank(
+              PasskeyVault.withPassword(entries),
+              (domain: request.domain, package: request.package),
+            )
+          : const [],
     );
   }
 
@@ -96,7 +101,7 @@ final class CredentialRequestNotifier
 typedef PasskeyProviderStatus = ({bool supported, bool enabled});
 
 final passkeyProviderStatusProvider =
-    FutureProvider<PasskeyProviderStatus>((ref) async {
+    FutureProvider.autoDispose<PasskeyProviderStatus>((ref) async {
   final bridge = ref.watch(credentialBridgeProvider);
   final supported = await bridge.isSupported();
   return (supported: supported, enabled: supported && await bridge.isEnabled());

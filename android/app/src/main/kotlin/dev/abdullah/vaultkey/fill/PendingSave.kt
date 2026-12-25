@@ -9,10 +9,8 @@ object PendingSave {
     class Capture(
         val username: CharArray,
         val password: CharArray,
-        /** The trusted browser's page host, or null for an app. */
-        val host: String?,
-        /** The app's package for an app, null for a web page. */
-        val packageName: String?,
+        /** The page or app the login was submitted on. */
+        val target: RequestTarget,
         /** Where the login was submitted, as the user knows it: the page host or the app's label. */
         val sourceName: String,
         /** The entry a "Change password" from Vault Health is repairing on this site, if any. */

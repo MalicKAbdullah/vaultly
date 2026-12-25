@@ -19,15 +19,17 @@ class SaveLoginScreen extends ConsumerWidget {
     if (login == null) return const Scaffold(body: SizedBox.shrink());
     return LoginCaptureView(
       login: login,
-      onFinish: (message) =>
-          ref.read(pendingSaveProvider.notifier).finish(message: message),
+      onFinish: (message, entryId) => ref
+          .read(pendingSaveProvider.notifier)
+          .finish(message: message, entryId: entryId),
     );
   }
 }
 
 /// Asks whether to keep a login the user just submitted in another app or
 /// a browser: save it, update the saved password, or leave it. [onFinish]
-/// closes the request, with a message to show when something was stored.
+/// closes the request, with a message and the entry that holds the login
+/// when the vault has it.
 class LoginCaptureView extends ConsumerStatefulWidget {
   const LoginCaptureView({
     required this.login,
@@ -36,7 +38,7 @@ class LoginCaptureView extends ConsumerStatefulWidget {
   });
 
   final CapturedLogin login;
-  final Future<void> Function(String? message) onFinish;
+  final Future<void> Function(String? message, String? entryId) onFinish;
 
   @override
   ConsumerState<LoginCaptureView> createState() => _LoginCaptureViewState();
@@ -46,14 +48,25 @@ class _LoginCaptureViewState extends ConsumerState<LoginCaptureView> {
   bool _busy = false;
   String? _error;
 
-  Future<void> _run(Future<void> Function() action, String message) async {
+  /// The account, asked for when the page never showed it: a login saved
+  /// without one cannot be told apart from the next.
+  late final _username = TextEditingController(text: widget.login.username);
+
+  @override
+  void dispose() {
+    _username.dispose();
+    super.dispose();
+  }
+
+  Future<void> _run(Future<String> Function() action, String message) async {
     if (_busy) return;
     setState(() {
       _busy = true;
       _error = null;
     });
+    final String entryId;
     try {
-      await action();
+      entryId = await action();
     } on Exception catch (e) {
       // The vault file was not written, so nothing changed: say so and let
       // the user try again or leave.
@@ -62,7 +75,7 @@ class _LoginCaptureViewState extends ConsumerState<LoginCaptureView> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-    await widget.onFinish(message);
+    await widget.onFinish(message, entryId);
   }
 
   @override
@@ -70,10 +83,38 @@ class _LoginCaptureViewState extends ConsumerState<LoginCaptureView> {
     final c = SuiteColors.of(context);
     final login = widget.login;
     final entries = ref.watch(vaultEntriesProvider).valueOrNull;
-    if (entries == null) {
+    final lookup = ref.watch(
+      entriesForPlaceProvider((domain: login.host, package: login.package)),
+    );
+    if (lookup.hasError) {
+      // Without knowing what is saved here, saving could duplicate a login.
+      return Scaffold(
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.gutter),
+            child: AppEmptyState(
+              icon: Icons.error_outline_rounded,
+              title: 'Vaultly could not check your saved logins',
+              message: 'Nothing was saved. Add this login in Vaultly instead.',
+              action: VaultButton(
+                label: 'Close',
+                isFullWidth: false,
+                onPressed: () => widget.onFinish(null, null),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    final belongingHere = lookup.valueOrNull;
+    if (entries == null || belongingHere == null) {
       return const Scaffold(body: SizedBox.shrink());
     }
-    final decision = LoginCapture.decide(entries, login);
+    final decision = LoginCapture.decide(
+      login,
+      entries: entries,
+      belongingHere: belongingHere,
+    );
     final site = login.sourceName;
 
     final (String title, String? action, String message) = switch (decision) {
@@ -91,7 +132,7 @@ class _LoginCaptureViewState extends ConsumerState<LoginCaptureView> {
         leading: IconButton(
           tooltip: 'Not now',
           icon: const Icon(Icons.close),
-          onPressed: _busy ? null : () => widget.onFinish(null),
+          onPressed: _busy ? null : () => widget.onFinish(null, null),
         ),
       ),
       body: SafeArea(
@@ -108,13 +149,19 @@ class _LoginCaptureViewState extends ConsumerState<LoginCaptureView> {
                     AppTextStyles.bodyMedium.copyWith(color: c.textSecondary),
               ),
               const SizedBox(height: AppSpacing.lg),
+              if (decision is SaveNew && login.username.isEmpty) ...[
+                AppTextField(
+                  controller: _username,
+                  label: 'Username or email',
+                  hint: 'The page did not show which account this is',
+                ),
+                const SizedBox(height: AppSpacing.md),
+              ],
               RowGroup(
                 separatorIndent: AppSpacing.mdl,
                 children: [
-                  AppListRow(
-                    title: 'Username',
-                    subtitle: login.username.isEmpty ? '—' : login.username,
-                  ),
+                  if (login.username.isNotEmpty)
+                    AppListRow(title: 'Username', subtitle: login.username),
                   const AppListRow(title: 'Password', subtitle: '••••••••'),
                 ],
               ),
@@ -143,8 +190,11 @@ class _LoginCaptureViewState extends ConsumerState<LoginCaptureView> {
                     : VaultButtonVariant.secondary,
                 onPressed: _busy
                     ? null
-                    : () => widget
-                        .onFinish(action == null ? 'Already saved' : null),
+                    : () => switch (decision) {
+                          AlreadySaved(:final entry) =>
+                            widget.onFinish('Already saved', entry.id),
+                          _ => widget.onFinish(null, null),
+                        },
               ),
             ],
           ),
@@ -153,25 +203,29 @@ class _LoginCaptureViewState extends ConsumerState<LoginCaptureView> {
     );
   }
 
-  Future<void> _apply(CaptureDecision decision, CapturedLogin login) async {
+  /// Writes the decision to the vault and returns the entry that holds the
+  /// login.
+  Future<String> _apply(CaptureDecision decision, CapturedLogin login) async {
     final vault = ref.read(vaultEntriesProvider.notifier);
     switch (decision) {
-      case AlreadySaved():
-        return;
+      case AlreadySaved(:final entry):
+        return entry.id;
       case UpdatePassword(:final entry):
         await vault.updatePassword(entry.id, login.password);
         if (entry.id == login.fixEntryId) {
           await ref.read(fillSessionBridgeProvider).endFix();
         }
+        return entry.id;
       case SaveNew(:final title, :final url):
-        await vault.create(
+        final entry = await vault.create(
           title: title,
-          username: login.username,
+          username: _username.text.trim(),
           password: login.password,
           url: url,
           notes: '',
           category: EntryCategory.login,
         );
+        return entry.id;
     }
   }
 }

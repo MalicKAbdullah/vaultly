@@ -1,34 +1,55 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:vaultkey/src/features/vault/models/vault_entry.dart';
+
+/// What kind of form a fill request is for. The names are the wire values
+/// Kotlin's `FormKind` sends.
+enum FillForm { login, card, address }
 
 /// A fill request Vaultly was launched to answer: another app (or a website
-/// in a browser) is showing a login form.
+/// in a browser) is showing a form. Its fields stay on the Android side.
 @immutable
 final class AutofillFillRequest {
-  const AutofillFillRequest({this.domain, this.package, this.codeOnly = false});
+  const AutofillFillRequest({
+    required this.targetLabel,
+    this.form = FillForm.login,
+  });
 
-  /// Host of the page being filled, set only when the page is shown by a
-  /// browser whose package and signing certificate Vaultly trusts to
-  /// report it. Null for every other request.
-  final String? domain;
+  /// The page's host or the app's name, as the user knows it.
+  final String targetLabel;
 
-  /// Package name of the requesting app, set only when [domain] is not:
-  /// for a trusted browser the package names the browser, not the site.
-  final String? package;
-
-  /// The page asks only for a one-time code: only an entry with a 2FA secret
-  /// can answer it.
-  final bool codeOnly;
+  final FillForm form;
 
   @override
   bool operator ==(Object other) =>
       other is AutofillFillRequest &&
-      other.domain == domain &&
-      other.package == package &&
-      other.codeOnly == codeOnly;
+      other.targetLabel == targetLabel &&
+      other.form == form;
 
   @override
-  int get hashCode => Object.hash(domain, package, codeOnly);
+  int get hashCode => Object.hash(targetLabel, form);
+}
+
+/// What Android decided about a fill request once it saw the vault, by the
+/// same rules as the fingerprint sheet.
+@immutable
+final class AutofillPlan {
+  const AutofillPlan({
+    required this.answerable,
+    this.fill,
+    this.ranked = const [],
+  });
+
+  /// The entry to fill without asking, when exactly one belongs here.
+  final String? fill;
+
+  /// The entries that belong to the page or app, best first.
+  final List<String> ranked;
+
+  /// Every entry with a value for the form, wherever it is saved for.
+  final Set<String> answerable;
 }
 
 /// A login the user just submitted in another app or a browser, offered to
@@ -55,8 +76,8 @@ final class CapturedLogin {
   /// site, when the login was submitted within that fix.
   final String? fixEntryId;
 
-  /// The page's host, set only for a trusted browser (like
-  /// [AutofillFillRequest.domain]).
+  /// The page's host, set only when a browser whose package and signing
+  /// certificate Vaultly trusts reported it.
   final String? host;
 
   /// The app's package, set only when [host] is not.
@@ -69,14 +90,13 @@ abstract interface class IAutofillBridge {
   /// The fill request this launch should answer, or null on a normal launch.
   Future<AutofillFillRequest?> pendingRequest();
 
-  /// Hands the picked entry's values back to Android, which fills the form
-  /// (username, password, and the current code from [totp] for a code field)
-  /// and closes Vaultly. Returns false when there was nothing to answer.
-  Future<bool> complete({
-    required String username,
-    required String password,
-    required Map<String, Object>? totp,
-  });
+  /// What to do with the pending request, given the unlocked vault.
+  Future<AutofillPlan> plan(List<VaultEntry> entries);
+
+  /// Hands [entry] back to Android, which fills the form and closes
+  /// Vaultly. [belongsHere] makes the entry belong to the page or app from
+  /// now on; without it the values are used this once.
+  Future<void> complete(VaultEntry entry, {required bool belongsHere});
 
   /// Abandons the fill request and closes Vaultly.
   Future<void> cancel();
@@ -85,8 +105,9 @@ abstract interface class IAutofillBridge {
   Future<CapturedLogin?> pendingSave();
 
   /// Drops the captured login and closes Vaultly. [message] is shown to the
-  /// user on the way out.
-  Future<void> finishSave({String? message});
+  /// user on the way out; [entryId] is the entry that now holds the login,
+  /// which is offered on that page or app from now on.
+  Future<void> finishSave({String? message, String? entryId});
 
   /// Whether this device supports autofill at all (Android 8+).
   Future<bool> isSupported();
@@ -97,6 +118,15 @@ abstract interface class IAutofillBridge {
   /// Opens the system screen where the user can pick Vaultly as the
   /// autofill provider. Returns false when the screen could not open.
   Future<bool> openSettings();
+
+  /// Installed Chrome versions that keep autofill to themselves, package
+  /// name to app name. Chrome asks Vaultly only after the user picks
+  /// "Autofill using another service" in Chrome's own settings.
+  Future<Map<String, String>> browsersNotUsingAutofill();
+
+  /// Opens the settings screen of [package] with that choice. Returns
+  /// false when this version has none.
+  Future<bool> openBrowserSettings(String package);
 
   /// Forgets what the fill sheet remembered on this device: the entry
   /// chosen for each site or app, and any armed fill session.
@@ -115,24 +145,29 @@ final class MethodChannelAutofillBridge implements IAutofillBridge {
     final map = await _invoke<Map<Object?, Object?>>('getPendingRequest');
     if (map == null) return null;
     return AutofillFillRequest(
-      domain: map['domain'] as String?,
-      package: map['package'] as String?,
-      codeOnly: map['codeOnly']! as bool,
+      targetLabel: map['targetLabel']! as String,
+      form: FillForm.values.byName((map['form']! as String).toLowerCase()),
     );
   }
 
   @override
-  Future<bool> complete({
-    required String username,
-    required String password,
-    required Map<String, Object>? totp,
-  }) async =>
-      await _invoke<bool>('complete', {
-        'username': username,
-        'password': password,
-        'totp': totp,
-      }) ??
-      false;
+  Future<AutofillPlan> plan(List<VaultEntry> entries) async {
+    final map = (await _channel.invokeMapMethod<String, Object?>('planFill', {
+      'entries': jsonEncode([for (final e in entries) e.toJson()]),
+    }))!;
+    return AutofillPlan(
+      fill: map['fill'] as String?,
+      ranked: (map['ranked']! as List<Object?>).cast<String>(),
+      answerable: (map['answerable']! as List<Object?>).cast<String>().toSet(),
+    );
+  }
+
+  @override
+  Future<void> complete(VaultEntry entry, {required bool belongsHere}) =>
+      _channel.invokeMethod<void>('complete', {
+        'entry': jsonEncode(entry.toJson()),
+        'remember': belongsHere,
+      });
 
   @override
   Future<void> cancel() => _invoke<void>('cancel');
@@ -152,8 +187,8 @@ final class MethodChannelAutofillBridge implements IAutofillBridge {
   }
 
   @override
-  Future<void> finishSave({String? message}) =>
-      _invoke<void>('finishSave', {'message': message});
+  Future<void> finishSave({String? message, String? entryId}) =>
+      _invoke<void>('finishSave', {'message': message, 'entryId': entryId});
 
   @override
   Future<bool> isSupported() async =>
@@ -165,6 +200,17 @@ final class MethodChannelAutofillBridge implements IAutofillBridge {
   @override
   Future<bool> openSettings() async =>
       await _invoke<bool>('openSettings') ?? false;
+
+  @override
+  Future<Map<String, String>> browsersNotUsingAutofill() async {
+    final map =
+        await _invoke<Map<Object?, Object?>>('browsersNotUsingAutofill');
+    return map == null ? const {} : map.cast<String, String>();
+  }
+
+  @override
+  Future<bool> openBrowserSettings(String package) async =>
+      await _invoke<bool>('openBrowserSettings', {'package': package}) ?? false;
 
   @override
   Future<void> forgetFillState() => _invoke<void>('forgetFillState');

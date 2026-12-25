@@ -1,6 +1,7 @@
 package dev.abdullah.vaultkey.vault
 
 import dev.abdullah.vaultkey.fill.FillValues
+import dev.abdullah.vaultkey.fill.LoginFields
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,7 +31,7 @@ class TotpTest {
 
     @Test
     fun `a code page fills the code and ends the sign-in`() {
-        val r = FillValues.of("u", "p", sha1, emptyList<String>(), emptyList(), listOf("otp"), 59_000)
+        val r = FillValues.of("u", "p", sha1, LoginFields(emptyList<String>(), emptyList(), listOf("otp")), 59_000)
         assertEquals(mapOf("otp" to Totp.code(sha1, 59_000)), r.values)
         assertTrue(r.lastStep)
     }
@@ -38,20 +39,20 @@ class TotpTest {
     @Test
     fun `a row of boxes gets one digit each`() {
         val boxes = List(6) { "b$it" }
-        val r = FillValues.of("u", "p", sha1, emptyList(), emptyList(), boxes, 59_000)
+        val r = FillValues.of("u", "p", sha1, LoginFields(emptyList(), emptyList(), boxes), 59_000)
         assertEquals(Totp.code(sha1, 59_000).map { it.toString() }, boxes.map { r.values[it] })
     }
 
     @Test
     fun `a code page without a secret fills nothing`() {
-        val r = FillValues.of("u", "p", null, emptyList<String>(), emptyList(), listOf("otp"), 0)
+        val r = FillValues.of("u", "p", null, LoginFields(emptyList<String>(), emptyList(), listOf("otp")), 0)
         assertTrue(r.values.isEmpty())
     }
 
     @Test
     fun `a password page ends the sign-in only when there is no code to come`() {
-        assertTrue(FillValues.of("u", "p", null, listOf("a"), listOf("b"), emptyList(), 0).lastStep)
-        assertFalse(FillValues.of("u", "p", sha1, listOf("a"), listOf("b"), emptyList(), 0).lastStep)
-        assertFalse(FillValues.of("u", "p", null, listOf("a"), emptyList(), emptyList(), 0).lastStep)
+        assertTrue(FillValues.of("u", "p", null, LoginFields(listOf("a"), listOf("b"), emptyList()), 0).lastStep)
+        assertFalse(FillValues.of("u", "p", sha1, LoginFields(listOf("a"), listOf("b"), emptyList()), 0).lastStep)
+        assertFalse(FillValues.of("u", "p", null, LoginFields(listOf("a"), emptyList(), emptyList()), 0).lastStep)
     }
 }

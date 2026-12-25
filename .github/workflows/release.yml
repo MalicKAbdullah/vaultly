@@ -86,6 +86,9 @@ jobs:
           done
           ls -lh dist
 
+      - name: Only the listed permissions
+        run: .github/scripts/verify-apk-permissions.sh dist/*.apk
+
       - name: Verify signature
         run: |
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)

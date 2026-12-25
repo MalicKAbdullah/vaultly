@@ -1,28 +1,27 @@
 package dev.abdullah.vaultkey.fill
 
 import android.text.InputType
+import kotlin.math.abs
 
-/** The login fields of one screen, and the web domain its page reports. */
+/** What one screen asks for, as far as a password manager can answer it. */
 class ParsedForm<N>(
-    val usernames: List<N>,
-    val passwords: List<N>,
+    /** The group the user is in; nothing from another group belongs in the same answer. */
+    val kind: FormKind,
+    /** The host the group's own fields report. */
     val webDomain: String?,
-    /** One-time-code fields: a single input, or a row of one-digit boxes in order. */
-    val codes: List<N> = emptyList(),
-    val card: Map<CardField, N> = emptyMap(),
-    val address: Map<AddressField, N> = emptyMap(),
-    /** The [passwords] marked as a new password (a sign-up, or a change form's new and confirm fields). */
-    val newPasswords: List<N> = emptyList(),
+    /** Where a saved login goes. Empty on a sign-up, which only has something to save. */
+    val login: LoginFields<N>,
+    /** Every password field the user can see, in page order. */
+    val passwords: List<N>,
+    /** The [passwords] that take a password being chosen: a sign-up, or a change form's new and confirm fields. */
+    val newPasswords: List<N>,
+    /** Fields that name the account, the likeliest first; hidden ones included, since later steps carry one. */
+    val accountFields: List<N>,
+    /** The one of [accountFields] the user can type in, if any. */
+    val visibleAccount: N?,
+    val card: Map<CardField, N>,
+    val address: Map<AddressField, N>,
 ) {
-    /**
-     * The password fields that take the saved password. On a change form
-     * that is the current-password field alone; when every field is marked
-     * new (a sign-up, or a login page that misuses the mark) nothing tells
-     * them apart, and all of them take it.
-     */
-    val currentPasswords: List<N>
-        get() = if (newPasswords.size < passwords.size) passwords - newPasswords.toSet() else passwords
-
     /**
      * The password the user submitted, read with [text]. On a change form
      * that is the new password: the last filled field marked new, else the
@@ -33,49 +32,36 @@ class ParsedForm<N>(
         return lastFilled(newPasswords) ?: lastFilled(passwords)
     }
 
-    /**
-     * A form is a card form when it names a card number, a login when it has
-     * a password, an address form when it names an address field other than
-     * an email (an email alone is a username); otherwise whatever login
-     * fields it has.
-     * The partitions never mix: a card form's name and email fields are not
-     * login fields.
-     */
-    val kind: FormKind = when {
-        CardField.NUMBER in card -> FormKind.CARD
-        passwords.isNotEmpty() -> FormKind.LOGIN
-        address.keys.any { it != AddressField.EMAIL } -> FormKind.ADDRESS
-        else -> FormKind.LOGIN
-    }
-
-    val isFillable: Boolean
-        get() = when (kind) {
-            FormKind.CARD -> card.isNotEmpty()
-            FormKind.ADDRESS -> address.isNotEmpty()
-            FormKind.LOGIN -> usernames.isNotEmpty() || passwords.isNotEmpty() || codes.isNotEmpty()
-        }
+    /** The account the user submitted, read with [text]; null when this screen does not say. */
+    fun submittedUsername(text: (N) -> String?): String? =
+        accountFields.firstNotNullOfOrNull { f -> text(f)?.takeIf(String::isNotEmpty) }
 }
 
 /**
- * Finds the username, password and one-time-code fields of a login form.
- * Classification only: which vault entry belongs to the screen is decided
- * elsewhere.
+ * Finds what the screen asks for around the field the user is in.
+ * Which vault entry belongs to the screen is decided elsewhere.
  *
  * A field is classified only by what the app or page declares in a
  * standard vocabulary: Android autofill hints, the HTML `autocomplete`
  * value, the field type Chrome derived for it, the HTML input `type`, and
  * the Android input type. Free-form names, ids and labels are never read:
  * a field that declares nothing is not filled.
+ *
+ * An email field is not by itself a login field. It is one beside a
+ * password, or when it is all its form asks for (the first step of a
+ * sign-in) and the browser does not know better. An email among other
+ * questions is a contact detail.
  */
 object FormParser {
 
-    private enum class Kind { USERNAME, PASSWORD, CODE }
+    private enum class Kind { USERNAME, EMAIL, PASSWORD, CODE }
 
     // Names from the standard vocabularies, compared the way
     // [PaymentAndAddress.tokens] normalizes them (case and punctuation removed):
     // View/HintConstants AUTOFILL_HINT_*, HTML autocomplete tokens, and
     // Chrome's field types (USERNAME, NEW_PASSWORD, ONE_TIME_CODE, ...).
-    private val usernameNames = setOf("username", "newusername", "emailaddress", "email", "singleusername")
+    private val usernameNames = setOf("username", "newusername", "singleusername")
+    private val emailNames = setOf("emailaddress", "email")
     private val newPasswordNames = setOf("newpassword", "accountcreationpassword", "confirmationpassword")
     private val passwordNames = setOf("password", "currentpassword") + newPasswordNames
     private val codeNames = setOf("onetimecode", "smsotpcode", "2faappotpcode", "emailotpcode")
@@ -86,54 +72,132 @@ object FormParser {
     /** Chrome's `visibility` attribute for an input the page does not show. */
     private const val INVISIBLE = "invisible"
 
-    fun <N : FieldNode<N>> parse(roots: List<N>): ParsedForm<N> {
-        val usernames = ArrayList<N>()
-        val passwords = ArrayList<N>()
-        val newPasswords = ArrayList<N>()
-        val codes = ArrayList<N>()
-        val card = LinkedHashMap<CardField, N>()
-        val address = LinkedHashMap<AddressField, N>()
-        var webDomain: String? = null
-        // Shown text fields that declare nothing, and the container each sits in.
-        val undeclared = ArrayList<Pair<N, N?>>()
-        val passwordParents = HashSet<N>()
+    /** What Chrome's users showed the field to be, or [NO_CROWD_DATA]. */
+    private const val CROWD_TYPE = "crowdsourcing-autofill-hints"
+    private const val NO_CROWD_DATA = "NO_SERVER_DATA"
+
+    private class Field<N>(
+        val node: N,
+        val parent: N?,
+        val index: Int,
+        val kind: Kind?,
+        val tokens: Set<String>,
+        /** Chrome's crowd-sourced types for the field; empty when it has none. */
+        val crowdTypes: Set<String>,
+        val shown: Boolean,
+        val domain: String?,
+    ) {
+        /** Marked new by its author, unless Chrome's users sign in with it. */
+        val isNewPassword: Boolean
+            get() = tokens.any { it in newPasswordNames } && "password" !in crowdTypes
+    }
+
+    /**
+     * What the user is asked for in the field [isFocused] picks out, or null
+     * when that is nothing Vaultly holds. With no field in focus (a
+     * submitted page), the whole screen is read.
+     *
+     * [explicit] is a request the user made from the field's own menu: the
+     * focused field is then taken at the user's word.
+     */
+    fun <N : FieldNode<N>> parse(roots: List<N>, explicit: Boolean = false, isFocused: (N) -> Boolean): ParsedForm<N>? {
+        val all = ArrayList<Field<N>>()
+        var pageDomain: String? = null
 
         fun visit(node: N, parent: N?, ancestorsShown: Boolean) {
             val attributes = node.inputAttributes
             val shown = ancestorsShown && node.isVisible && attributes["visibility"] != INVISIBLE
-            val tokens = PaymentAndAddress.tokens(node.autofillHints, attributes)
-            val kind = classify(tokens, attributes, node.inputType)
-            // A browser tags every DOM node of the page with its host.
-            // Prefer the one carried by a login field, else take any.
-            node.webDomain?.takeIf { it.isNotBlank() }?.let { domain ->
-                if (webDomain == null || kind != null) webDomain = normalizeDomain(domain)
-            }
+            val domain = node.webDomain?.takeIf { it.isNotBlank() }?.let(::normalizeDomain)
+            if (pageDomain == null) pageDomain = domain
             if (node.isTextField) {
-                PaymentAndAddress.cardField(tokens)?.let { card.putIfAbsent(it, node) }
-                PaymentAndAddress.addressField(tokens)?.let { address.putIfAbsent(it, node) }
-                when (kind) {
-                    // A hidden password input (Google's email page has one)
-                    // is never where the user types: counting it would make
-                    // an email step look like the last step of the sign-in,
-                    // and fill the password into a field the page submits
-                    // with the email. A hidden username stays: later steps
-                    // carry one to name the account.
-                    Kind.PASSWORD -> if (shown) {
-                        passwords.add(node)
-                        parent?.let(passwordParents::add)
-                        if (tokens.any { it in newPasswordNames }) newPasswords.add(node)
-                    }
-                    Kind.USERNAME -> usernames.add(node)
-                    Kind.CODE -> codes.add(node)
-                    null -> if (shown && tokens.isEmpty()) undeclared.add(node to parent)
-                }
+                val tokens = PaymentAndAddress.tokens(node.autofillHints, attributes)
+                val crowd = attributes[CROWD_TYPE]?.takeIf { it != NO_CROWD_DATA }?.let(PaymentAndAddress::names).orEmpty()
+                all.add(Field(node, parent, all.size, classify(tokens, attributes, node.inputType), tokens, crowd, shown, domain))
             }
             node.children.forEach { visit(it, node, shown) }
         }
         roots.forEach { visit(it, parent = null, ancestorsShown = true) }
-        if (usernames.isEmpty()) pairedUsername(undeclared, passwordParents)?.let(usernames::add)
-        return ParsedForm(usernames, passwords, webDomain, codes, card, address, newPasswords)
+
+        val focused = all.firstOrNull { isFocused(it.node) }
+        // An embedded frame is another site: what it asks for is answered on its own.
+        val domain = focused?.domain ?: all.firstOrNull { it.kind != null }?.domain ?: pageDomain
+        val fields = all.filter { it.domain == null || it.domain == domain }
+
+        // A hidden password input (Google's email page has one) is never
+        // where the user types: counting it would make an email step look
+        // like the last step of the sign-in, and fill the password into a
+        // field the page submits with the email.
+        val passwords = fields.filter { it.kind == Kind.PASSWORD && it.shown }
+        val newPasswords = passwords.filter { it.isNewPassword }
+        val codes = fields.filter { it.kind == Kind.CODE }
+        val accounts = accountFields(fields, passwords, focused)
+        val visibleAccount = accounts.firstOrNull { it.shown }
+        val card = fields.byRole(PaymentAndAddress::cardField)
+        val address = fields.byRole(PaymentAndAddress::addressField)
+
+        val allNew = passwords.isNotEmpty() && newPasswords.size == passwords.size
+        val usernames = when {
+            explicit && focused != null && focused.kind == null -> listOf(focused)
+            // Nothing saved belongs in a sign-up: the account does not exist yet.
+            allNew && !explicit -> emptyList()
+            else -> listOfNotNull(visibleAccount)
+        }
+        val login = LoginFields(
+            usernames.map { it.node },
+            (if (allNew && explicit) passwords else passwords - newPasswords.toSet()).map { it.node },
+            codes.map { it.node },
+        )
+        val loginGroup = accounts.take(1) + usernames + passwords + codes
+
+        val kind = if (focused == null) {
+            when {
+                CardField.NUMBER in card -> FormKind.CARD
+                passwords.isNotEmpty() -> FormKind.LOGIN
+                address.isAddress() -> FormKind.ADDRESS
+                loginGroup.isNotEmpty() -> FormKind.LOGIN
+                else -> return null
+            }
+        } else {
+            when {
+                focused in card.values -> FormKind.CARD
+                focused in loginGroup -> FormKind.LOGIN
+                address.isAddress() && focused in address.values -> FormKind.ADDRESS
+                else -> return null
+            }
+        }
+        return ParsedForm(
+            kind, domain, login, passwords.map { it.node }, newPasswords.map { it.node }, accounts.map { it.node },
+            visibleAccount?.node,
+            card.mapValues { it.value.node }, address.mapValues { it.value.node },
+        )
     }
+
+    /** An email on its own is not an address. */
+    private fun Map<AddressField, *>.isAddress(): Boolean = keys.any { it != AddressField.EMAIL }
+
+    private fun <N, K> List<Field<N>>.byRole(role: (Set<String>) -> K?): Map<K, Field<N>> {
+        val out = LinkedHashMap<K, Field<N>>()
+        forEach { field -> if (field.shown) role(field.tokens)?.let { out.putIfAbsent(it, field) } }
+        return out
+    }
+
+    /** The fields that name the account of this sign-in, the likeliest first. */
+    private fun <N> accountFields(fields: List<Field<N>>, passwords: List<Field<N>>, focused: Field<N>?): List<Field<N>> {
+        val declared = fields.filter { it.kind == Kind.USERNAME }
+        val emails = fields.filter { it.kind == Kind.EMAIL }
+        if (passwords.isEmpty()) {
+            return declared.ifEmpty { emails.filter { isSignInStep(it, fields) } }.sortedByDescending { it == focused }
+        }
+        // The account belongs to the password it is asked with: the nearest one before it.
+        val password = (focused?.takeIf { it in passwords } ?: passwords.first()).index
+        return declared.ifEmpty { emails }.ifEmpty { listOfNotNull(pairedUsername(fields, passwords)) }
+            .sortedWith(compareBy({ !it.shown }, { it.index > password }, { abs(it.index - password) }))
+    }
+
+    /** Whether [email] is all its form asks for, and Chrome's users do not give a contact address there. */
+    private fun <N> isSignInStep(email: Field<N>, fields: List<Field<N>>): Boolean =
+        fields.none { it != email && it.shown && it.parent == email.parent } &&
+            (email.crowdTypes.isEmpty() || email.crowdTypes.any { it in usernameNames })
 
     /**
      * The account field of a login form that declares only its password: the
@@ -141,9 +205,9 @@ object FormParser {
      * container. Structure, not names: with two such fields, or the password
      * in more than one container, nothing is taken.
      */
-    private fun <N> pairedUsername(undeclared: List<Pair<N, N?>>, passwordParents: Set<N>): N? {
-        val container = passwordParents.singleOrNull() ?: return null
-        return undeclared.filter { (_, parent) -> parent == container }.singleOrNull()?.first
+    private fun <N> pairedUsername(fields: List<Field<N>>, passwords: List<Field<N>>): Field<N>? {
+        val container = passwords.mapTo(HashSet()) { it.parent }.singleOrNull() ?: return null
+        return fields.filter { it.kind == null && it.shown && it.tokens.isEmpty() && it.parent == container }.singleOrNull()
     }
 
     /** `getWebDomain()` is documented as a bare host; scheme, port and path are stripped all the same. */
@@ -165,10 +229,11 @@ object FormParser {
         if (tokens.any(::isCodeName)) return Kind.CODE
         if (tokens.any { it in passwordNames }) return Kind.PASSWORD
         if (tokens.any { it in usernameNames }) return Kind.USERNAME
+        if (tokens.any { it in emailNames }) return Kind.EMAIL
 
         when (attributes["type"]?.lowercase()) {
             "password" -> return Kind.PASSWORD
-            "email" -> return Kind.USERNAME
+            "email" -> return Kind.EMAIL
         }
 
         if (inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT) {
@@ -180,7 +245,7 @@ object FormParser {
 
                 InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
                 InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
-                -> return Kind.USERNAME
+                -> return Kind.EMAIL
             }
         }
         return null

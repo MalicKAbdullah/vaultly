@@ -14,7 +14,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.autofill.AutofillId
-import android.view.autofill.AutofillManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -24,10 +23,14 @@ import android.widget.TextView
 import androidx.annotation.RequiresApi
 import androidx.biometric.BiometricPrompt
 import androidx.fragment.app.FragmentActivity
+import dev.abdullah.vaultkey.MainActivity
 import dev.abdullah.vaultkey.vault.BiometricGate
+import dev.abdullah.vaultkey.vault.EntryMatcher
+import dev.abdullah.vaultkey.vault.Match
+import dev.abdullah.vaultkey.vault.MatchTarget
+import dev.abdullah.vaultkey.vault.Sites
 import dev.abdullah.vaultkey.vault.VaultFileReader
 import dev.abdullah.vaultkey.vault.VaultKeyWrap
-import dev.abdullah.vaultkey.vault.Totp
 import dev.abdullah.vaultkey.vault.VaultRecord
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -51,37 +54,30 @@ import java.util.concurrent.Executors
 class FillUnlockActivity : FragmentActivity() {
 
     private lateinit var target: RequestTarget
-    private lateinit var usernameIds: ArrayList<AutofillId>
-    private lateinit var passwordIds: ArrayList<AutofillId>
-    private lateinit var codeIds: ArrayList<AutofillId>
+    private lateinit var fields: LoginFields<AutofillId>
     private lateinit var targetLabel: String
     private var formKind = FormKind.LOGIN
     private var roleIds: List<Pair<String, AutofillId>> = emptyList()
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
     private var records: List<VaultRecord> = emptyList()
-    private var list: LinearLayout? = null
     private lateinit var sheet: LinearLayout
     private lateinit var body: LinearLayout
     private var dp = 1f
     private var done = false
+    private lateinit var facts: MatchTarget
+    private lateinit var matcher: EntryMatcher
     private var lastUsedId: String? = null
+    private var ranked: List<VaultRecord> = emptyList()
     private var onSurface = Color.BLACK
     private var muted = Color.GRAY
 
-    @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         target = FillRequestIntents.target(intent)
-        usernameIds = intent.getParcelableArrayListExtra(FillRequestIntents.EXTRA_USERNAME_IDS)!!
-        passwordIds = intent.getParcelableArrayListExtra(FillRequestIntents.EXTRA_PASSWORD_IDS)!!
-        codeIds = intent.getParcelableArrayListExtra(FillRequestIntents.EXTRA_CODE_IDS)!!
-        intent.getStringExtra(FillRequestIntents.EXTRA_FORM)?.let { formKind = FormKind.valueOf(it) }
-        if (formKind != FormKind.LOGIN) {
-            val roles = intent.getStringArrayListExtra(FillRequestIntents.EXTRA_ROLES)!!
-            val ids: ArrayList<AutofillId> = intent.getParcelableArrayListExtra(FillRequestIntents.EXTRA_ROLE_IDS)!!
-            roleIds = roles.zip(ids)
-        }
+        fields = FillRequestIntents.fields(intent)
+        formKind = FillRequestIntents.form(intent)
+        roleIds = FillRequestIntents.roles(intent)
         targetLabel = when (target) {
             is RequestTarget.Web -> (target as RequestTarget.Web).host
             is RequestTarget.App -> AppLabel.of(this, (target as RequestTarget.App).packageName)
@@ -132,6 +128,8 @@ class FillUnlockActivity : FragmentActivity() {
             } finally {
                 key.fill(0)
             }
+            matcher = EntryMatcher(Sites.get(this))
+            facts = FillTargets.facts(this, target)
             runOnUiThread { if (!isDestroyed) show(opened) }
         }
     }
@@ -144,79 +142,49 @@ class FillUnlockActivity : FragmentActivity() {
         }
         if (formKind != FormKind.LOGIN) return showSection(opened)
         records = opened
-        lastUsedId = RememberedChoices(this).get(target)
-        val sisterHosts = when (val t = target) {
-            is RequestTarget.Web -> EquivalentDomains.get(this).expand(t.host)
-            is RequestTarget.App -> emptySet()
-        }
-        when (val plan = FillPlan.of(records, target, appLabel(), lastUsedId, usernameIds.isEmpty() && passwordIds.isEmpty(), sisterHosts)) {
-            is FillPlan.Fill -> fill(plan.record, remember = false, keepReady = true)
-            is FillPlan.Choose -> showList(plan.ranked)
+        val askedAgain = RecentFill.covers(target, fields) || FillSession.current(target) != null
+        plan(askedAgain)
+    }
+
+    /** Fills the only entry that belongs here, or lists the ones that do. */
+    private fun plan(askedAgain: Boolean) {
+        lastUsedId = RememberedChoices(this).of(target).firstOrNull()
+        when (val plan = FillPlan.login(records, facts, matcher, lastUsedId, fields, askedAgain)) {
+            is FillPlan.Fill -> fill(plan.record, belongsHere = true)
+            is FillPlan.Choose -> {
+                ranked = plan.ranked
+                showList(ranked)
+            }
         }
     }
 
-    /** A card or address form: one saved card or identity fills at once, several are listed. */
     private fun showSection(opened: List<VaultRecord>) {
-        records = opened.filter { if (formKind == FormKind.CARD) it.card != null else it.identity != null }
-        when (records.size) {
-            0 -> showList(emptyList())
-            1 -> fillSection(records.single())
-            else -> showList(records.sortedBy { it.title.lowercase() })
+        records = opened.filter { FillPlan.canAnswer(it, formKind) }
+        when (val plan = FillPlan.section(records, formKind)) {
+            is FillPlan.Fill -> fillSection(plan.record)
+            is FillPlan.Choose -> showList(plan.ranked)
         }
     }
 
     private fun fillSection(record: VaultRecord) {
         if (done) return
         done = true
-        val values: Map<AutofillId, String> = if (formKind == FormKind.CARD) {
-            SectionValues.card(record.card!!, roleIds.associate { CardField.valueOf(it.first) to it.second })
-        } else {
-            SectionValues.address(record.identity!!, roleIds.associate { AddressField.valueOf(it.first) to it.second })
+        val values = SectionValues.of(formKind, record.card, record.identity, roleIds)
+        // The saved card or identity may have no value for any field asked for; an empty dataset is not one.
+        if (values.isEmpty()) {
+            done = false
+            showStatus("${record.title} has nothing saved for these fields.")
+            body.addView(button("Close") { cancel() })
+            return
         }
-        finishWith(DatasetFactory.filled(this, "Vaultly", values))
+        FillAnswer.give(this, DatasetFactory.filled(this, "Vaultly", values))
     }
 
-    private fun finishWith(dataset: android.service.autofill.Dataset) {
-        setResult(
-            Activity.RESULT_OK,
-            Intent().putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, dataset).apply {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT_EPHEMERAL_DATASET, true)
-                }
-            },
-        )
-        finish()
-    }
-
-    private fun fill(record: VaultRecord, remember: Boolean, keepReady: Boolean) {
+    /** Writes [record] into the page. [belongsHere] keeps it ready for the next steps of this sign-in. */
+    private fun fill(record: VaultRecord, belongsHere: Boolean) {
         if (done) return
         done = true
-        if (remember) RememberedChoices(this).put(target, record.id)
-        val totp = record.totp
-        // A code about to expire could lapse before the site checks it: wait for the next one.
-        val wait = if (codeIds.isNotEmpty() && totp != null) Totp.waitBeforeUse(totp, System.currentTimeMillis()) else 0L
-        window.decorView.postDelayed({ complete(record, keepReady) }, wait)
-    }
-
-    private fun complete(record: VaultRecord, keepReady: Boolean) {
-        val filled = FillValues.of(
-            record.username, record.password, record.totp,
-            usernameIds, passwordIds, codeIds, System.currentTimeMillis(),
-        )
-        val dataset = DatasetFactory.filled(this, "Vaultly", filled.values)
-        // Later pages of this sign-in (a password after the email, a code
-        // after the password) continue from one tap.
-        if (keepReady && !filled.lastStep && FillSettings(this).sessionEnabled) {
-            FillSession.arm(
-                this, record.id, record.username.ifEmpty { record.title },
-                record.username.toCharArray(), record.password.toCharArray(), record.totp,
-                SessionScope.begunOn(target, record.url, EquivalentDomains.get(this)),
-            )
-        }
-        if (passwordIds.isNotEmpty() && record.totp != null && FillSettings(this).copyCode) {
-            NativeClipboard.copySensitive(this, Totp.code(record.totp, System.currentTimeMillis()))
-        }
-        finishWith(dataset)
+        FillAnswer.login(this, target, fields, record, belongsHere)
     }
 
     private fun cancel() {
@@ -230,7 +198,10 @@ class FillUnlockActivity : FragmentActivity() {
     private fun openFullApp() {
         if (done) return
         done = true
-        val main = FillRequestIntents.mainActivity(this, target, usernameIds, passwordIds, codeIds)
+        val main = FillRequestIntents.forRequest(this, MainActivity::class.java, target, fields)
+        if (formKind != FormKind.LOGIN) {
+            FillRequestIntents.putSection(main, formKind, ArrayList(roleIds.map { it.first }), ArrayList(roleIds.map { it.second }))
+        }
         main.addFlags(Intent.FLAG_ACTIVITY_FORWARD_RESULT)
         startActivity(main)
         finish()
@@ -239,9 +210,6 @@ class FillUnlockActivity : FragmentActivity() {
     // The list sheet. Plain views: nothing here may pull in Flutter or AppCompat.
 
     /** The scrim and the empty sheet, shown before the prompt so the user always sees Vaultly. */
-    /** The requesting app's label, null for a web page. */
-    private fun appLabel(): String? = if (target is RequestTarget.App) targetLabel else null
-
     private fun showSheet() {
         val dark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
@@ -265,7 +233,7 @@ class FillUnlockActivity : FragmentActivity() {
         }
         sheet.addView(
             TextView(this).apply {
-                text = "Fill on $targetLabel"
+                text = heading()
                 textSize = 18f
                 setTextColor(onSurface)
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -278,6 +246,12 @@ class FillUnlockActivity : FragmentActivity() {
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM),
         )
         setContentView(root)
+        root.setOnApplyWindowInsetsListener { v, insets ->
+            @Suppress("DEPRECATION")
+            v.setPadding(0, insets.systemWindowInsetTop, 0, 0)
+            insets
+        }
+        // The bottom inset includes the keyboard, so search results stay above it.
         sheet.setOnApplyWindowInsetsListener { v, insets ->
             @Suppress("DEPRECATION")
             v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, (12 * dp).toInt() + insets.systemWindowInsetBottom)
@@ -315,9 +289,8 @@ class FillUnlockActivity : FragmentActivity() {
             topMargin = (12 * dp).toInt()
         })
         val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        list = rows
         val empty = TextView(this).apply {
-            text = "Nothing saved for this yet. Search your vault."
+            text = nothingHere()
             setTextColor(muted)
             setPadding(0, (16 * dp).toInt(), 0, (16 * dp).toInt())
         }
@@ -328,9 +301,10 @@ class FillUnlockActivity : FragmentActivity() {
             divider = null
             emptyView = empty
             setOnItemClickListener { _, _, position, _ -> pick(adapter.getItem(position)) }
+            setOnItemLongClickListener { _, _, position, _ -> offerRemoval(adapter.getItem(position)) }
         }
         rows.addView(empty)
-        rows.addView(listView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (320 * dp).toInt()))
+        rows.addView(listView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         body.addView(rows)
 
         fun render(items: List<VaultRecord>) = adapter.show(items)
@@ -339,7 +313,7 @@ class FillUnlockActivity : FragmentActivity() {
         // the page: a code page needs a 2FA secret, and a fill with no value
         // is not a dataset Android accepts.
         val searchable = when (formKind) {
-            FormKind.LOGIN -> records.filter { FillPlan.canAnswer(it, needsCode = usernameIds.isEmpty() && passwordIds.isEmpty()) }
+            FormKind.LOGIN -> records.filter { FillPlan.canAnswer(it, fields) }
             FormKind.CARD, FormKind.ADDRESS -> records
         }
         search.addTextChangedListener(object : TextWatcher {
@@ -390,34 +364,76 @@ class FillUnlockActivity : FragmentActivity() {
         }
     }
 
-    /** The second line of a row: the account, the card's last digits, or the identity's name. */
+    /**
+     * The second line of a row: the account, the card's last digits, or the
+     * identity's name. A login also says where it is saved when that is not
+     * this very page, so two accounts of one company can be told apart.
+     */
     private fun describe(record: VaultRecord): String = when (formKind) {
         FormKind.CARD -> "•••• ${record.card!!.number.takeLast(4)}"
         FormKind.ADDRESS -> record.identity!!.fullName.ifEmpty { record.identity.email }
-        FormKind.LOGIN -> if (record.id == lastUsedId) "Last used · ${record.username}" else record.username
+        FormKind.LOGIN -> listOfNotNull(
+            "Last used".takeIf { record.id == lastUsedId },
+            record.username.ifEmpty { "No username" },
+            savedFor(record).takeIf { it.isNotEmpty() && it != (target as? RequestTarget.Web)?.host },
+        ).joinToString(" · ")
+    }
+
+    /** Where [record] is saved for, as the user knows it; empty when it names no site or app. */
+    private fun savedFor(record: VaultRecord): String =
+        EntryMatcher.appPackage(record.url)?.let { AppLabel.of(this, it) } ?: EntryMatcher.normalizeHost(record.url)
+
+    private fun heading(): String = when (target) {
+        is RequestTarget.Web -> "Fill on $targetLabel"
+        is RequestTarget.App -> "Fill in $targetLabel"
+    }
+
+    private fun nothingHere(): String = when (formKind) {
+        FormKind.CARD -> "No card saved yet. Add one in Vaultly to fill it here."
+        FormKind.ADDRESS -> "No identity saved yet. Add one in Vaultly to fill it here."
+        FormKind.LOGIN -> "No login saved for $targetLabel. Search your vault to use another one."
     }
 
     private fun pick(record: VaultRecord) {
         if (formKind != FormKind.LOGIN) return fillSection(record)
-        if (FillPlan.matches(record, target, appLabel())) return fill(record, remember = true, keepReady = true)
-        val host = EntryHost.of(record)
-        val rows = list ?: return
-        rows.removeAllViews()
-        rows.addView(TextView(this).apply {
-            text = if (host.isEmpty()) "${record.title} is not saved for this." else "${record.title} is saved for $host."
-            textSize = 15f
-            setTextColor(onSurface)
-            setPadding(0, 16, 0, 16)
+        val match = matcher.match(record, facts)
+        if (match != null) {
+            RememberedChoices(this).put(target, record.id)
+            return fill(record, belongsHere = true)
+        }
+        val host = savedFor(record)
+        showQuestion(
+            (if (host.isEmpty()) "${record.title} does not say which site it is for." else "${record.title} is saved for $host.") +
+                " Fill it only if you trust $targetLabel.",
+        )
+        body.addView(button("Always use here") {
+            RememberedChoices(this).put(target, record.id)
+            fill(record, belongsHere = true)
         })
-        rows.addView(android.widget.Button(this).apply {
-            text = "Fill anyway"
-            setOnClickListener { fill(record, remember = false, keepReady = false) }
+        body.addView(button("Use once") { fill(record, belongsHere = false) })
+        body.addView(button("Back") { showList(ranked) })
+    }
+
+    /** An entry that is here only because the user chose it can be taken off the list again. */
+    private fun offerRemoval(record: VaultRecord): Boolean {
+        if (formKind != FormKind.LOGIN || matcher.match(record, facts) != Match.LINKED) return false
+        showQuestion("${record.title} is listed here because you chose it before.")
+        body.addView(button("Stop listing it here") {
+            RememberedChoices(this).forget(target, record.id)
+            facts = facts.copy(linkedIds = facts.linkedIds - record.id)
+            plan(askedAgain = true)
         })
+        body.addView(button("Back") { showList(ranked) })
+        return true
+    }
+
+    private fun showQuestion(text: String) {
+        showStatus(text)
+        (body.getChildAt(0) as TextView).setTextColor(onSurface)
     }
 
     override fun onDestroy() {
         records = emptyList()
-        list = null
         worker.shutdownNow()
         super.onDestroy()
     }
@@ -425,9 +441,4 @@ class FillUnlockActivity : FragmentActivity() {
     private companion object {
         const val TAG = "vaultly.fill"
     }
-}
-
-/** The host an entry is saved for, for display. */
-object EntryHost {
-    fun of(record: VaultRecord): String = dev.abdullah.vaultkey.vault.EntryMatcher.normalizeHost(record.url)
 }

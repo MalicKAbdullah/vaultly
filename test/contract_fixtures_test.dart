@@ -4,8 +4,6 @@ import 'dart:typed_data';
 
 import 'package:core_crypto/core_crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vaultkey/src/core/interfaces/autofill_bridge.dart';
-import 'package:vaultkey/src/features/autofill/services/autofill_matcher.dart';
 import 'package:vaultkey/src/features/totp/models/totp_config.dart';
 import 'package:vaultkey/src/features/totp/services/totp_generator.dart';
 import 'package:vaultkey/src/features/vault/data/vault_repository.dart';
@@ -98,34 +96,6 @@ void main() {
     final plaintext =
         await const CipherService().decrypt(payload: payload, keyBytes: key);
     expect(VaultRepository.decodeEntries(plaintext), entries);
-  });
-
-  test('matcher vectors', () {
-    final cases = [
-      for (final request in const [
-        AutofillFillRequest(domain: 'github.com'),
-        AutofillFillRequest(domain: 'accounts.google.com'),
-        AutofillFillRequest(domain: 'google.com'),
-        AutofillFillRequest(domain: 'mail.google.com'),
-        AutofillFillRequest(domain: 'notgithub.com'),
-        AutofillFillRequest(domain: 'webauthn.io'),
-        AutofillFillRequest(package: 'com.github.android'),
-        AutofillFillRequest(package: 'com.google.android.gm'),
-        AutofillFillRequest(package: 'com.example.bank'),
-        AutofillFillRequest(package: 'org.unrelated.app'),
-        AutofillFillRequest(),
-      ])
-        {
-          if (request.domain != null) 'domain': request.domain,
-          if (request.package != null) 'package': request.package,
-          'ranked': [
-            for (final e in AutofillMatcher.rank(entries, request)) e.id,
-          ],
-        },
-    ];
-    final json = const JsonEncoder.withIndent('  ').convert(cases);
-    if (write) file('matcher_vectors.json').writeAsStringSync('$json\n');
-    expect('$json\n', file('matcher_vectors.json').readAsStringSync());
   });
 
   test('TOTP codes match the RFC 6238 vectors both sides read', () {

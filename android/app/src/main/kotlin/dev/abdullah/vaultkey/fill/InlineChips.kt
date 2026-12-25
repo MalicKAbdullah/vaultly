@@ -3,6 +3,7 @@ package dev.abdullah.vaultkey.fill
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.BlendMode
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.service.autofill.FillRequest
@@ -40,7 +41,8 @@ class InlineChips private constructor(
         )
         val content = InlineSuggestionUi.newContentBuilder(attribution)
             .setTitle(title)
-            .setStartIcon(Icon.createWithResource(context, R.mipmap.ic_launcher))
+            // The keyboard tints template icons; ours keeps its own colours.
+            .setStartIcon(Icon.createWithResource(context, R.mipmap.ic_launcher).setTintBlendMode(BlendMode.DST))
             .build()
         return InlinePresentation(content.slice, spec, false)
     }

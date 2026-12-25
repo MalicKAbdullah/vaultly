@@ -39,6 +39,7 @@ void main() {
           () => _RecordingVault(seed, bridge.calls),
         ),
         credentialBridgeProvider.overrideWithValue(bridge),
+        entryMatchingProvider.overrideWithValue(FakeEntryMatching()),
         clockProvider.overrideWithValue(FixedClock(now)),
       ],
     );

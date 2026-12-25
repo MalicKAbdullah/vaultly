@@ -12,6 +12,7 @@ import 'package:vaultkey/src/core/app_info.dart';
 import 'package:vaultkey/src/core/background_worker.dart';
 import 'package:vaultkey/src/core/clock.dart';
 import 'package:vaultkey/src/core/interfaces/autofill_bridge.dart';
+import 'package:vaultkey/src/core/interfaces/entry_matching.dart';
 import 'package:vaultkey/src/core/interfaces/fill_session_bridge.dart';
 import 'package:vaultkey/src/core/interfaces/biometric_key_vault.dart';
 import 'package:vaultkey/src/core/interfaces/key_derivation.dart';
@@ -75,6 +76,10 @@ final fillSessionBridgeProvider = Provider<IFillSessionBridge>(
 
 final autofillBridgeProvider = Provider<IAutofillBridge>(
   (_) => const MethodChannelAutofillBridge(),
+);
+
+final entryMatchingProvider = Provider<IEntryMatching>(
+  (_) => const MethodChannelEntryMatching(),
 );
 
 final biometricAuthenticatorProvider = Provider<IBiometricAuthenticator>(

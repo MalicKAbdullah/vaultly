@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -24,15 +24,41 @@ class RememberedChoicesTest {
 
         val choices = RememberedChoices(context)
 
-        assertNull(choices.get(google))
+        assertTrue(choices.of(google).isEmpty())
         assertFalse(legacy.exists())
     }
 
     @Test
-    fun `a new pick is kept for the same target`() {
+    fun `choices are kept for the same target, newest first`() {
         val choices = RememberedChoices(context)
         choices.put(google, "carol")
-        assertEquals("carol", RememberedChoices(context).get(google))
-        assertNull(choices.get(RequestTarget.Web("github.com", "com.android.chrome")))
+        choices.put(google, "alice")
+        choices.put(google, "carol")
+        assertEquals(listOf("carol", "alice"), RememberedChoices(context).of(google))
+        assertTrue(choices.of(RequestTarget.Web("github.com", "com.android.chrome")).isEmpty())
+    }
+
+    @Test
+    fun `a choice can be taken back`() {
+        val choices = RememberedChoices(context)
+        choices.put(google, "carol")
+        choices.forget(google, "carol")
+        assertTrue(choices.of(google).isEmpty())
+    }
+
+    @Test
+    fun `the single id 1_12_0 stored is still read`() {
+        context.getSharedPreferences("vaultly_last_used", Context.MODE_PRIVATE).edit()
+            .putString(RememberedChoices.hash(google), "alice").commit()
+        assertEquals(listOf("alice"), RememberedChoices(context).of(google))
+    }
+
+    @Test
+    fun `an app signed by someone else does not inherit choices`() {
+        val app = RequestTarget.App("com.example.shop", "AA", null)
+        val choices = RememberedChoices(context)
+        choices.put(app, "a")
+        assertTrue(choices.of(app.copy(certSha256 = "BB")).isEmpty())
+        assertEquals(64, RememberedChoices.hash(app).length)
     }
 }

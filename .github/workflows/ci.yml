@@ -31,6 +31,8 @@ jobs:
         run: flutter test
       - name: Build debug APK
         run: flutter build apk --debug
+      - name: Only the listed permissions
+        run: .github/scripts/verify-apk-permissions.sh build/app/outputs/flutter-apk/app-debug.apk
       - name: Kotlin unit tests
         working-directory: android
         run: ./gradlew :app:testDebugUnitTest --no-daemon

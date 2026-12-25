@@ -1,6 +1,7 @@
 package dev.abdullah.vaultkey.fill
 
 import android.content.Context
+import dev.abdullah.vaultkey.vault.Sites
 import dev.abdullah.vaultkey.vault.TotpParams
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -32,13 +33,13 @@ class FillSessionChannel(private val context: Context) : MethodChannel.MethodCal
                     username.toCharArray(),
                     call.argument<String>("password")!!.toCharArray(),
                     totp,
-                    SessionScope.forSite(url, EquivalentDomains.get(context)),
+                    SessionScope.forSite(url, Sites.get(context)),
                 )
                 result.success(null)
             }
             "startFix" -> {
                 val url = call.argument<String>("url")!!
-                FixTarget.start(call.argument<String>("entryId")!!, SessionScope.forSite(url, EquivalentDomains.get(context)))
+                FixTarget.start(call.argument<String>("entryId")!!, SessionScope.forSite(url, Sites.get(context)))
                 result.success(null)
             }
             "endFix" -> {

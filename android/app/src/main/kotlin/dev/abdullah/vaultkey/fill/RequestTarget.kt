@@ -32,6 +32,10 @@ sealed class RequestTarget {
     ) : RequestTarget()
 
     companion object {
+        /** One text for a set of signing certificates, whatever their order. */
+        fun fingerprint(signers: List<ByteArray>): String =
+            signers.map { AppSigning.sha256Fingerprint(it) }.sorted().joinToString(",")
+
         /** [signers] are the package's current signing certificates, null when unreadable. */
         fun resolve(
             packageName: String,
@@ -47,7 +51,7 @@ sealed class RequestTarget {
             }
             return App(
                 packageName = packageName,
-                certSha256 = fingerprints?.sorted()?.joinToString(","),
+                certSha256 = signers?.let(::fingerprint),
                 claimedDomain = webDomain,
             )
         }

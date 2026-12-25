@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaultkey/src/core/di.dart';
+import 'package:vaultkey/src/core/interfaces/autofill_bridge.dart';
 import 'package:vaultkey/src/core/interfaces/biometric_key_vault.dart';
 import 'package:vaultkey/src/core/storage_keys.dart';
 import 'package:vaultkey/src/features/auth/providers/auth_providers.dart';
@@ -37,6 +38,7 @@ void main() {
   Future<void> pumpUnlock(
     WidgetTester tester, {
     FakeBiometricAuthenticator? biometrics,
+    AutofillFillRequest? fillRequest,
   }) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -46,6 +48,8 @@ void main() {
           keyDerivationProvider.overrideWithValue(FakeKeyDerivation()),
           clockProvider.overrideWithValue(clock),
           systemClipboardProvider.overrideWithValue(FakeClipboard()),
+          autofillBridgeProvider
+              .overrideWithValue(FakeAutofillBridge(request: fillRequest)),
           biometricAuthenticatorProvider.overrideWithValue(
             biometrics ?? FakeBiometricAuthenticator(supported: false),
           ),
@@ -125,6 +129,21 @@ void main() {
     await pumpUnlock(tester, biometrics: biometrics);
     // No tap: the prompt fired automatically and unlocked the session.
     expect(containerOf(tester).read(sessionProvider), AuthStatus.unlocked);
+  });
+
+  testWidgets(
+      'a fill that chose the master password is not asked for a fingerprint',
+      (tester) async {
+    final biometrics = await enableBiometrics();
+    var prompts = 0;
+    biometrics.onPrompt = () => prompts++;
+    await pumpUnlock(
+      tester,
+      biometrics: biometrics,
+      fillRequest: const AutofillFillRequest(targetLabel: 'shop.test'),
+    );
+    expect(prompts, 0);
+    expect(passwordHasFocus(tester), isTrue);
   });
 
   testWidgets('once the fingerprint matches, only the wrapped key is read',

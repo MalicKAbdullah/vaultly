@@ -1,30 +1,38 @@
 package dev.abdullah.vaultkey.fill
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.view.autofill.AutofillId
 import dev.abdullah.vaultkey.MainActivity
+import java.util.UUID
 
-/** The extras that describe one fill request to the activity that answers it. */
+/** One fill request, as the activity that answers it receives it. */
 object FillRequestIntents {
-    const val EXTRA_KIND = "vaultly_target_kind"
-    const val EXTRA_HOST = "vaultly_target_host"
-    const val EXTRA_PACKAGE = "vaultly_target_package"
-    const val EXTRA_CERT = "vaultly_target_cert"
-    const val EXTRA_USERNAME_IDS = "vaultly_username_ids"
-    const val EXTRA_PASSWORD_IDS = "vaultly_password_ids"
-    const val EXTRA_CODE_IDS = "vaultly_code_ids"
+    private const val EXTRA_KIND = "vaultly_target_kind"
+    private const val EXTRA_HOST = "vaultly_target_host"
+    private const val EXTRA_PACKAGE = "vaultly_target_package"
+    private const val EXTRA_CERT = "vaultly_target_cert"
+    private const val EXTRA_USERNAME_IDS = "vaultly_username_ids"
+    private const val EXTRA_PASSWORD_IDS = "vaultly_password_ids"
+    private const val EXTRA_CODE_IDS = "vaultly_code_ids"
 
     private const val KIND_WEB = "web"
     private const val KIND_APP = "app"
 
-    fun put(
-        intent: Intent,
+    /**
+     * An intent for [activity] to answer a request with. Every request gets
+     * its own action: PendingIntents that differ only in their extras are
+     * one PendingIntent to Android, so a newer request would otherwise
+     * cancel or retarget the chip an earlier screen still shows.
+     */
+    fun forRequest(
+        context: Context,
+        activity: Class<out Activity>,
         target: RequestTarget,
-        usernameIds: ArrayList<AutofillId>,
-        passwordIds: ArrayList<AutofillId>,
-        codeIds: ArrayList<AutofillId>,
-    ): Intent = intent.apply {
+        fields: LoginFields<AutofillId>,
+    ): Intent = Intent(context, activity).apply {
+        action = "dev.abdullah.vaultkey.fill.${UUID.randomUUID()}"
         when (target) {
             is RequestTarget.Web -> {
                 putExtra(EXTRA_KIND, KIND_WEB)
@@ -37,9 +45,10 @@ object FillRequestIntents {
                 putExtra(EXTRA_CERT, target.certSha256)
             }
         }
-        putParcelableArrayListExtra(EXTRA_USERNAME_IDS, usernameIds)
-        putParcelableArrayListExtra(EXTRA_PASSWORD_IDS, passwordIds)
-        putParcelableArrayListExtra(EXTRA_CODE_IDS, codeIds)
+        putParcelableArrayListExtra(EXTRA_USERNAME_IDS, ArrayList(fields.usernames))
+        putParcelableArrayListExtra(EXTRA_PASSWORD_IDS, ArrayList(fields.passwords))
+        putParcelableArrayListExtra(EXTRA_CODE_IDS, ArrayList(fields.codes))
+        if (activity == MainActivity::class.java) putExtra(MainActivity.EXTRA_AUTOFILL, true)
     }
 
     fun target(intent: Intent): RequestTarget {
@@ -51,9 +60,16 @@ object FillRequestIntents {
         }
     }
 
-    const val EXTRA_FORM = "vaultly_form_kind"
-    const val EXTRA_ROLES = "vaultly_field_roles"
-    const val EXTRA_ROLE_IDS = "vaultly_role_ids"
+    @Suppress("DEPRECATION")
+    fun fields(intent: Intent): LoginFields<AutofillId> = LoginFields(
+        usernames = intent.getParcelableArrayListExtra(EXTRA_USERNAME_IDS)!!,
+        passwords = intent.getParcelableArrayListExtra(EXTRA_PASSWORD_IDS)!!,
+        codes = intent.getParcelableArrayListExtra(EXTRA_CODE_IDS)!!,
+    )
+
+    private const val EXTRA_FORM = "vaultly_form_kind"
+    private const val EXTRA_ROLES = "vaultly_field_roles"
+    private const val EXTRA_ROLE_IDS = "vaultly_role_ids"
 
     /** A card or address form: the field roles and the ids they belong to, in the same order. */
     fun putSection(intent: Intent, kind: FormKind, roles: ArrayList<String>, ids: ArrayList<AutofillId>): Intent =
@@ -63,21 +79,13 @@ object FillRequestIntents {
             putParcelableArrayListExtra(EXTRA_ROLE_IDS, ids)
         }
 
-    /** The full-app flow ([MainActivity]) for the same request. */
-    fun mainActivity(
-        context: Context,
-        target: RequestTarget,
-        usernameIds: ArrayList<AutofillId>,
-        passwordIds: ArrayList<AutofillId>,
-        codeIds: ArrayList<AutofillId>,
-    ): Intent = Intent(context, MainActivity::class.java).apply {
-        putExtra(MainActivity.EXTRA_AUTOFILL, true)
-        when (target) {
-            is RequestTarget.Web -> putExtra(MainActivity.EXTRA_AUTOFILL_DOMAIN, target.host)
-            is RequestTarget.App -> putExtra(MainActivity.EXTRA_AUTOFILL_PACKAGE, target.packageName)
-        }
-        putParcelableArrayListExtra(MainActivity.EXTRA_AUTOFILL_USERNAME_IDS, usernameIds)
-        putParcelableArrayListExtra(MainActivity.EXTRA_AUTOFILL_PASSWORD_IDS, passwordIds)
-        putParcelableArrayListExtra(MainActivity.EXTRA_AUTOFILL_CODE_IDS, codeIds)
+    fun form(intent: Intent): FormKind =
+        intent.getStringExtra(EXTRA_FORM)?.let(FormKind::valueOf) ?: FormKind.LOGIN
+
+    /** The roles and ids [putSection] stored; empty for a login. */
+    @Suppress("DEPRECATION")
+    fun roles(intent: Intent): List<Pair<String, AutofillId>> {
+        val names = intent.getStringArrayListExtra(EXTRA_ROLES) ?: return emptyList()
+        return names.zip(intent.getParcelableArrayListExtra(EXTRA_ROLE_IDS)!!)
     }
 }

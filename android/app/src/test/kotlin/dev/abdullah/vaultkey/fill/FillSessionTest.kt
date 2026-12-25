@@ -1,5 +1,6 @@
 package dev.abdullah.vaultkey.fill
 
+import dev.abdullah.vaultkey.bundledSites
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,9 +12,6 @@ import org.junit.Test
 
 class FillSessionTest {
     private var now = 1_000L
-    private val equivalents = EquivalentDomains.parse(
-        """{"groups":[["live.com","microsoftonline.com"],["google.com","youtube.com"]]}""",
-    )
     private val chrome = "com.android.chrome"
 
     private fun web(host: String) = RequestTarget.Web(host, chrome)
@@ -30,7 +28,7 @@ class FillSessionTest {
         val pw = "secret".toCharArray()
         FillSession.arm(
             null, "e1", "me@x.com", "me@x.com".toCharArray(), pw, null,
-            SessionScope.begunOn(begunOn, url, equivalents),
+            SessionScope.begunOn(begunOn, url, bundledSites),
         )
     }
 
@@ -49,6 +47,12 @@ class FillSessionTest {
         arm(web("accounts.google.com"))
         assertNull(FillSession.current(web("notgoogle.com")))
         assertNull(FillSession.current(web("google.com.evil.org")))
+    }
+
+    @Test fun `another customer of the same hosting service is not in scope`() {
+        arm(web("ann.github.io"), url = "ann.github.io")
+        assertNull(FillSession.current(web("bob.github.io")))
+        assertNull(FillSession.current(web("github.io")))
     }
 
     @Test fun `a web session is not offered to an app`() {
@@ -75,7 +79,7 @@ class FillSessionTest {
     @Test fun `wipe zeroes the secrets and ends the session`() {
         val pw = "secret".toCharArray()
         val user = "me".toCharArray()
-        FillSession.arm(null, "e1", "me", user, pw, null, SessionScope.begunOn(web("a.com"), "a.com", equivalents))
+        FillSession.arm(null, "e1", "me", user, pw, null, SessionScope.begunOn(web("a.com"), "a.com", bundledSites))
         FillSession.wipe()
         assertTrue(pw.all { it == '\u0000' } && user.all { it == '\u0000' })
         assertNull(FillSession.current(web("a.com")))
@@ -83,8 +87,8 @@ class FillSessionTest {
 
     @Test fun `arming another entry wipes the first`() {
         val first = "one".toCharArray()
-        FillSession.arm(null, "e1", "a", "a".toCharArray(), first, null, SessionScope.begunOn(web("a.com"), "a.com", equivalents))
-        FillSession.arm(null, "e2", "b", "b".toCharArray(), "two".toCharArray(), null, SessionScope.begunOn(web("b.com"), "b.com", equivalents))
+        FillSession.arm(null, "e1", "a", "a".toCharArray(), first, null, SessionScope.begunOn(web("a.com"), "a.com", bundledSites))
+        FillSession.arm(null, "e2", "b", "b".toCharArray(), "two".toCharArray(), null, SessionScope.begunOn(web("b.com"), "b.com", bundledSites))
         assertTrue(first.all { it == '\u0000' })
         assertEquals("e2", FillSession.liveEntryId())
         assertFalse(FillSession.current(web("a.com")) != null)

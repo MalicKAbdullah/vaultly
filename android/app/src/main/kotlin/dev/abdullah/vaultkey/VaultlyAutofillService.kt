@@ -1,5 +1,7 @@
 package dev.abdullah.vaultkey
 
+import android.app.Activity
+import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
 import android.os.CancellationSignal
@@ -13,7 +15,6 @@ import android.service.autofill.FillResponse
 import android.service.autofill.SaveCallback
 import android.view.autofill.AutofillId
 import android.service.autofill.SaveInfo
-import android.app.PendingIntent
 import android.service.autofill.SaveRequest
 import android.util.Log
 import androidx.annotation.RequiresApi
@@ -24,6 +25,7 @@ import dev.abdullah.vaultkey.fill.DatasetFactory
 import dev.abdullah.vaultkey.fill.FillRequestIntents
 import dev.abdullah.vaultkey.fill.FillSession
 import dev.abdullah.vaultkey.fill.FormKind
+import dev.abdullah.vaultkey.fill.LoginFields
 import dev.abdullah.vaultkey.fill.ParsedForm
 import dev.abdullah.vaultkey.fill.InlineChips
 import dev.abdullah.vaultkey.fill.PendingSave
@@ -41,11 +43,11 @@ import java.util.concurrent.Executors
 /**
  * Vaultly as an Android autofill provider.
  *
- * On a fill request we parse the form, and when it looks like a login we
- * answer with a single dataset locked behind authentication: tapping
- * "Unlock Vaultly to fill" launches [MainActivity], which walks the user
- * through unlock + entry selection and returns the filled dataset as the
- * authentication result.
+ * On a fill request we parse what the focused field belongs to and answer
+ * with chips that hold no values: tapping "Vaultly" opens
+ * [FillUnlockActivity] (or [MainActivity] without a fingerprint key), which
+ * unlocks, settles on an entry and returns the values as the
+ * authentication result. A field Vaultly has nothing for gets no answer.
  *
  * Requests are answered on one background thread, so parsing a large page
  * never holds up the service's main thread.
@@ -106,8 +108,11 @@ class VaultlyAutofillService : AutofillService() {
 
         val roots = ViewFieldNode.roots(structure)
         FormDump.log(this, roots)
-        val parsed = FormParser.parse(roots)
-        if (!parsed.isFillable) return null
+        val focusedId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) context.focusedId else null
+        val explicit = request.flags and FillRequest.FLAG_MANUAL_REQUEST != 0
+        val parsed = FormParser.parse(roots, explicit) {
+            if (focusedId != null) it.autofillId == focusedId else it.isFocused
+        } ?: return null
 
         val target = RequestTarget.resolve(
             packageName = clientPackage,
@@ -115,73 +120,81 @@ class VaultlyAutofillService : AutofillService() {
             webDomain = parsed.webDomain,
             allowlist = BrowserAllowlist.get(this),
         )
-        if (Log.isLoggable(TIMING_TAG, Log.DEBUG)) {
-            Log.d(TIMING_TAG, "target is ${target::class.simpleName}")
-        }
-        if (parsed.kind != FormKind.LOGIN) return respondWithSection(request, parsed, target)
-        // The parser only returns text fields, which all have an autofill id.
-        val usernameIds = ArrayList(parsed.usernames.map { it.autofillId!! })
-        val passwordIds = ArrayList(parsed.currentPasswords.map { it.autofillId!! })
-        val codeIds = ArrayList(parsed.codes.map { it.autofillId!! })
-        val codeOnly = usernameIds.isEmpty() && passwordIds.isEmpty()
-
-        // Fingerprint users get the sheet that fills without starting Flutter;
-        // everyone else continues in the full app, which can derive the key
-        // from the master password.
-        val biometric = VaultKeyWrap(this).hasWrappedKey()
-        val session = FillSession.current(target)?.takeIf { codeIds.isEmpty() || it.totp != null }
-        val unlockIntent = if (biometric) {
-            FillRequestIntents.put(Intent(this, FillUnlockActivity::class.java), target, usernameIds, passwordIds, codeIds)
+        return if (parsed.kind == FormKind.LOGIN) {
+            respondWithLogin(request, parsed, target)
         } else {
-            FillRequestIntents.mainActivity(this, target, usernameIds, passwordIds, codeIds)
+            respondWithSection(request, parsed, target)
         }
-        val ids = usernameIds + passwordIds + codeIds
+    }
+
+    /** The chips for the login fields, and the offer to save what the user submits in them. */
+    private fun respondWithLogin(request: FillRequest, parsed: ParsedForm<ViewFieldNode>, target: RequestTarget): FillResponse? {
+        val fields = parsed.login.map { it.autofillId!! }
+        val saveInfo = saveInfo(parsed, target)
+        if (fields.all.isEmpty() && saveInfo == null) return null
         val response = FillResponse.Builder()
-        val chips = InlineChips.of(this, request)
+        if (fields.all.isNotEmpty()) addLoginChips(response, InlineChips.of(this, request), target, fields)
+        if (saveInfo != null) response.setSaveInfo(saveInfo)
+        return response.build()
+    }
+
+    private fun addLoginChips(
+        response: FillResponse.Builder,
+        chips: InlineChips?,
+        target: RequestTarget,
+        fields: LoginFields<AutofillId>,
+    ) {
         var datasets = 0
-        // With the chosen account armed for this page, "Continue as" comes first.
-        session?.let {
-            val continueIntent = FillRequestIntents.put(
-                Intent(this, FillSessionActivity::class.java), target, usernameIds, passwordIds, codeIds,
-            )
+        fun add(label: String, chipLabel: String, activity: Class<out Activity>) {
+            val intent = FillRequestIntents.forRequest(this, activity, target, fields)
             response.addDataset(
                 DatasetFactory.locked(
-                    this, "Continue as ${it.label}${if (codeOnly) " · code" else ""}", ids,
-                    DatasetFactory.authIntent(this, SESSION_REQUEST_CODE, continueIntent),
-                    chips?.takeIf { c -> c.hasRoom(datasets) }?.chip(datasets, "Continue as ${it.label}"),
+                    this, label, fields.all, DatasetFactory.authIntent(this, intent),
+                    chips?.takeIf { it.hasRoom(datasets) }?.chip(datasets, chipLabel),
                 ),
             )
             datasets++
         }
-        // Locked chips never name an account.
-        response.addDataset(
-            DatasetFactory.locked(
-                this, "Vaultly", ids, DatasetFactory.authIntent(this, AUTH_REQUEST_CODE, unlockIntent),
-                chips?.takeIf { c -> c.hasRoom(datasets) }?.chip(datasets, "Vaultly"),
-            ),
-        )
-        // Offer to save what the user submits on a login page (Android 9+, where
-        // the save request can hand back an activity to run).
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && parsed.passwords.isNotEmpty()) {
-            val save = SaveInfo.Builder(
-                SaveInfo.SAVE_DATA_TYPE_USERNAME or SaveInfo.SAVE_DATA_TYPE_PASSWORD,
-                parsed.passwords.map { it.autofillId!! }.toTypedArray(),
-            ).setFlags(SaveInfo.FLAG_SAVE_ON_ALL_VIEWS_INVISIBLE)
-            if (usernameIds.isNotEmpty()) save.setOptionalIds(usernameIds.toTypedArray())
-            response.setSaveInfo(save.build())
+        // With the chosen account armed for this page, "Continue as" comes first.
+        FillSession.current(target)?.takeIf { it.canAnswer(fields) }?.let {
+            val codeOnly = fields.usernames.isEmpty() && fields.passwords.isEmpty()
+            add("Continue as ${it.label}${if (codeOnly) " · code" else ""}", it.label, FillSessionActivity::class.java)
         }
-        return response.build()
+        // Locked chips never name an account.
+        add("Vaultly", "Vaultly", unlockActivity())
     }
 
     /**
-     * A card or address form: one chip, behind the fingerprint. These forms
-     * are not tied to a site, so nothing is confirmed by host and nothing is
-     * filled without the sheet; with a single saved card or identity the
-     * sheet fills it straight away. The full-app flow cannot answer them,
-     * so without a fingerprint key there is nothing to offer.
+     * Fingerprint users get the sheet that fills without starting Flutter;
+     * everyone else continues in the full app, which can derive the key from
+     * the master password.
      */
-    private fun respondWithSection(request: FillRequest, parsed: ParsedForm<ViewFieldNode>, target: RequestTarget): FillResponse? {
-        if (!VaultKeyWrap(this).hasWrappedKey()) return null
+    private fun unlockActivity(): Class<out Activity> =
+        if (VaultKeyWrap(this).hasWrappedKey()) FillUnlockActivity::class.java else MainActivity::class.java
+
+    /** Null when there is no password to save, or before Android 9, where a save request cannot hand back an activity to run. */
+    private fun saveInfo(parsed: ParsedForm<ViewFieldNode>, target: RequestTarget): SaveInfo? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || parsed.passwords.isEmpty()) return null
+        val save = SaveInfo.Builder(
+            SaveInfo.SAVE_DATA_TYPE_USERNAME or SaveInfo.SAVE_DATA_TYPE_PASSWORD,
+            parsed.passwords.map { it.autofillId!! }.toTypedArray(),
+        )
+        // A browser says when a form is submitted. An app that swaps screens
+        // inside one activity does not: its fields disappearing is the sign.
+        if (target is RequestTarget.App) save.setFlags(SaveInfo.FLAG_SAVE_ON_ALL_VIEWS_INVISIBLE)
+        // Only a field the user can type in: Android takes any watched field
+        // that Vaultly did not fill as a change worth saving, and password
+        // pages carry the account of the page before in a hidden one.
+        parsed.visibleAccount?.let { save.setOptionalIds(arrayOf(it.autofillId!!)) }
+        return save.build()
+    }
+
+    /**
+     * A card or address form: one chip. These forms are not tied to a site,
+     * so nothing is filled without an unlock; with a single saved card or
+     * identity it then fills straight away.
+     */
+    private fun respondWithSection(request: FillRequest, parsed: ParsedForm<ViewFieldNode>, target: RequestTarget): FillResponse {
         val roles = ArrayList<String>()
         val ids = ArrayList<AutofillId>()
         if (parsed.kind == FormKind.CARD) {
@@ -189,13 +202,13 @@ class VaultlyAutofillService : AutofillService() {
         } else {
             parsed.address.forEach { (field, node) -> roles.add(field.name); ids.add(node.autofillId!!) }
         }
-        val intent = FillRequestIntents.put(
-            Intent(this, FillUnlockActivity::class.java), target, ArrayList(), ArrayList(), ArrayList(),
+        val intent = FillRequestIntents.forRequest(
+            this, unlockActivity(), target, LoginFields(emptyList(), emptyList(), emptyList()),
         )
         FillRequestIntents.putSection(intent, parsed.kind, roles, ids)
         return FillResponse.Builder().addDataset(
             DatasetFactory.locked(
-                this, "Vaultly", ids, DatasetFactory.authIntent(this, AUTH_REQUEST_CODE, intent),
+                this, "Vaultly", ids, DatasetFactory.authIntent(this, intent),
                 // A keyboard that asked for inline suggestions shows only those.
                 InlineChips.of(this, request)?.takeIf { it.hasRoom(0) }?.chip(0, "Vaultly"),
             ),
@@ -229,9 +242,14 @@ class VaultlyAutofillService : AutofillService() {
         val structure = request.fillContexts.lastOrNull()?.structure ?: return null
         val clientPackage = structure.activityComponent.packageName
         if (clientPackage == packageName) return null
-        val parsed = FormParser.parse(ViewFieldNode.roots(structure))
+        val steps = request.fillContexts.mapNotNull { context ->
+            FormParser.parse(ViewFieldNode.roots(context.structure)) { false }
+        }
+        val parsed = steps.lastOrNull() ?: return null
         val password = parsed.submittedPassword { it.enteredText } ?: return null
-        val username = parsed.usernames.firstNotNullOfOrNull { it.enteredText?.takeIf(String::isNotEmpty) }.orEmpty()
+        // The account may have been typed on an earlier step of the same screen.
+        val username = steps.filter { it.webDomain == parsed.webDomain }.asReversed()
+            .firstNotNullOfOrNull { step -> step.submittedUsername { it.enteredText } }.orEmpty()
         val target = RequestTarget.resolve(
             packageName = clientPackage,
             signers = AppSigners.of(this, clientPackage),
@@ -241,8 +259,7 @@ class VaultlyAutofillService : AutofillService() {
         return PendingSave.Capture(
             username.toCharArray(),
             password.toCharArray(),
-            host = (target as? RequestTarget.Web)?.host,
-            packageName = (target as? RequestTarget.App)?.packageName,
+            target,
             sourceName = when (target) {
                 is RequestTarget.Web -> target.host
                 is RequestTarget.App -> AppLabel.of(this, target.packageName)
@@ -252,8 +269,6 @@ class VaultlyAutofillService : AutofillService() {
     }
 
     private companion object {
-        const val AUTH_REQUEST_CODE = 4201
-        const val SESSION_REQUEST_CODE = 4202
         const val SAVE_REQUEST_CODE = 4203
         const val TIMING_TAG = "vaultly.fill"
     }
