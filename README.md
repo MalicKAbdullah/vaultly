@@ -1,242 +1,164 @@
 <div align="center">
 
-# 🔐 Vaultly: offline password manager for Android with autofill and 2FA
+<img src="assets/icon/icon.png" alt="Vaultly icon" width="96">
 
-### A password manager you actually own.
+# Vaultly
 
-Master-password + biometric unlock, one-tap autofill, and 2FA codes — all offline, all yours.
+One safe place for your passwords, passkeys, cards and two-factor codes, ready to fill in when you sign in.
 
-![License](https://img.shields.io/badge/License-MIT-059669?style=flat-square)
-![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20iOS-059669?style=flat-square)
-![Built with Flutter](https://img.shields.io/badge/Built%20with-Flutter-027DFD?style=flat-square&logo=flutter)
-![Privacy](https://img.shields.io/badge/Data-Offline%20%26%20Encrypted-34D399?style=flat-square)
-![Trackers](https://img.shields.io/badge/Trackers-0-34D399?style=flat-square)
-
-[![Get it on Offlyne](https://img.shields.io/badge/Get_it_on-Offlyne-7341E6?style=for-the-badge)](https://offlyne-store.vercel.app/vaultly)
-[![Download APK](https://img.shields.io/github/v/release/MalicKAbdullah/vaultly?label=Download%20APK&style=for-the-badge&color=7341E6)](https://github.com/MalicKAbdullah/vaultly/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/MalicKAbdullah/vaultly)](https://github.com/MalicKAbdullah/vaultly/releases/latest)
+[![MIT licence](https://img.shields.io/github/license/MalicKAbdullah/vaultly)](LICENSE)
+[Vaultly on the Offlyne store](https://offlyne-store.vercel.app/vaultly)
 
 </div>
 
-> ### 🔒 Private by design
-> Vaultly works **completely offline**. Your passwords are **encrypted on your device and never leave your own devices** — no account, no cloud, no servers, no tracking. You hold the only key.
+<table>
+  <tr>
+    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/1-dark.webp"><img src="docs/screenshots/1-light.webp" alt="The Vaultly list of saved logins, cards and notes." width="100%"></picture></td>
+    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/2-dark.webp"><img src="docs/screenshots/2-light.webp" alt="One saved login showing its username, hidden password and current 2FA code." width="100%"></picture></td>
+    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/3-dark.webp"><img src="docs/screenshots/3-light.webp" alt="Vaultly offering two saved logins on a sign-in page in Chrome." width="100%"></picture></td>
+  </tr>
+  <tr>
+    <td align="center">Vault list</td>
+    <td align="center">Login with 2FA code</td>
+    <td align="center">Autofill on a sign-in page</td>
+  </tr>
+</table>
 
-Most password managers ask you to trust their servers with your entire digital life. Vaultly doesn't have servers. Everything stays on your phone, encrypted, and you decide if and where your backups go — including your own cloud folder.
+Vaultly is a free, open-source password manager for Android. Your passwords stay on your phone, it fills them in when you sign in, and you choose where backups go. It needs no account. There is no automatic cloud sync.
 
-## ✨ Features
+## Features
 
-**Unlock & fill**
-- One **master password**, with optional **fingerprint / face** unlock
-- **Android Autofill** — sign in to other apps *and to websites in your browser*: tap the chip, touch the fingerprint sensor, done. Pick an account once and the next pages of that sign-in (password, then 2FA code) fill with one tap
-- **Save and update logins** — submit a login in another app or browser and Vaultly offers to save it or update the saved password
-- **Cards and addresses** — checkout forms fill from your saved cards and identities
-- **Share one entry** offline (QR codes, or a file plus a one-time code) and print an **emergency kit** with your recovery key
-- **Passkeys** (Android 14+) — websites and apps save passkeys in Vaultly and sign you in with them; saved passwords appear in the same sign-in sheet
-- Built-in **two-factor (TOTP) codes** — your 2FA lives next to your password
+- **Autofill**: fill logins, cards and addresses in apps and browsers. A sign-in is offered only the accounts saved for that site or app, and one pick can cover the password and code pages that follow.
+- **Unlock**: one master password, with your fingerprint if you want it. Vaultly locks itself after 1, 2, 5 or 10 minutes.
+- **2FA codes**: time-based codes stored next to the password and filled into code fields.
+- **Passkeys**: save and use them on Android 14 and newer.
+- **Import**: from Chrome, Bitwarden, 1Password, CSV and Google Authenticator.
+- **Backups**: encrypted, on demand or on a schedule, to a folder you pick.
+- **Sharing and sync**: send one entry to another phone with Vaultly, or merge two phones over your own Wi-Fi.
+- **Vault Health**: find weak, reused and year-old passwords, and generate new ones.
+- **Recovery key**: set a new master password if you forget the old one, and print the key in an emergency kit.
+- **Screen and clipboard protection**: screenshots are blocked and copied passwords clear after 30 seconds.
 
-**Everything organised**
-- Logins, cards, notes and identities, with favorites and per-entry **password history**
-- Instant search, filters, and sorting
-- A strong **password generator** with a live strength meter
+<table>
+  <tr>
+    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/4-dark.webp"><img src="docs/screenshots/4-light.webp" alt="The Vault Health screen listing weak, reused and old passwords." width="100%"></picture></td>
+    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/5-dark.webp"><img src="docs/screenshots/5-light.webp" alt="The password generator with length and character options." width="100%"></picture></td>
+    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/6-dark.webp"><img src="docs/screenshots/6-light.webp" alt="Saved payment cards and identities in the vault." width="100%"></picture></td>
+  </tr>
+  <tr>
+    <td align="center">Vault health</td>
+    <td align="center">Password generator</td>
+    <td align="center">Cards and identities</td>
+  </tr>
+</table>
 
-**Stay secure over time**
-- **Vault Health** dashboard flags weak, reused, and old passwords
-- Copied passwords auto-clear from the clipboard after 30 seconds
-- Screenshot protection and auto-lock
+## Install
 
-**Never lose access**
-- **Encrypted backup & restore** you can export anywhere
-- **Scheduled auto-backup** to any folder — including a Google Drive folder, so you can restore on a new phone
+1. On your phone, open the [latest release](https://github.com/MalicKAbdullah/vaultly/releases/latest).
+2. Under Assets, download the file ending in `arm64-v8a.apk`. It fits most phones made since 2017. If Android says the app is not compatible, download the one ending in `universal.apk`.
+3. Open the downloaded file. Android says your browser is not allowed to install unknown apps. Tap Settings, allow it, go back and tap Install.
+4. Google Play Protect may warn about an app it has not seen or ask to scan it. The source for this app is in this repository if you want to check it first.
+5. Open Vaultly and create a master password of at least 8 characters. Then create a recovery key and keep it somewhere safe.
+6. To fill passwords, open Vaultly's Settings and turn on Vaultly as your autofill service. For Chrome, also open Chrome's Settings, then Autofill services, choose "Autofill using another service" and restart Chrome.
+7. Vaultly tells you when a new version is out. Tap the card to download it, then confirm the install. You can switch the check off in Settings.
 
-**Move in, stay in step**
-- **Import** from Chrome / Google Password Manager, Bitwarden (JSON or CSV), 1Password (.1pux or CSV), any CSV (you match the columns), and **Google Authenticator** transfer QR codes — with a preview that finds duplicates and lets you skip, merge, or keep both
-- **Phone-to-phone sync** over your own Wi-Fi: pair once with a QR code, then both devices merge their changes directly — no server, end-to-end encrypted
+## Privacy and permissions
 
-## 🔓 Autofill: what works where
+Logins, cards, notes, identities, 2FA secrets and passkeys are in one file on the phone, encrypted with AES-256-GCM. The key is derived from your master password with Argon2id and is wiped from memory when the vault locks. If you turn on fingerprint unlock, a copy of the key stays on the phone, encrypted by a key in Android Keystore that only your fingerprint (or a face unlock Android rates as strong) can use. Backups use their own passphrase. A CSV export is not encrypted. Android's own app backup and phone-to-phone transfer are turned off for Vaultly, so the vault leaves the phone only when you back it up, export it, share an entry or sync.
 
-Vaultly registers as an Android **Autofill Service** (Android 8 / API 26+). A login form
-shows a **Vaultly** chip, in the keyboard's suggestion strip on Android 11+ and in the
-dropdown elsewhere. With biometric unlock on, tapping it opens a small sheet over the
-page with the fingerprint prompt; the vault is decrypted natively, without starting the
-app, and the login fills. One saved account that belongs to the site fills straight away;
-several show a short list, last used first. With none, the sheet says so and lets you
-search. Without biometric unlock the chip continues in the full app, where you unlock with
-the master password; the same rules apply.
+Network requests:
 
-[What Vaultly shows, and when](docs/autofill-behaviour.md) lists every situation.
+- The build from GitHub Releases asks `api.github.com` for the latest version when the app opens. You can switch this off. The `store` file has no update check.
+- It downloads an update only when you tap to update.
+- When an app (not a website) asks for a passkey, Vaultly downloads `https://<site>/.well-known/assetlinks.json` to check that the app belongs to the site. No vault data is sent.
+- Links you tap, such as a saved website or a change-password page, open in your browser.
+- During sync, two paired phones talk to each other over your Wi-Fi. The traffic is encrypted and no server is involved.
 
-- **Pick once per sign-in.** After the first page of a sign-in, the chosen account is kept
-  in memory for two minutes, for that site or app only (plus a bundled table of
-  equivalent domains such as `google.com` / `youtube.com`). The next page shows
-  *Continue as ‹account›* and fills with one tap, no prompt. It ends on screen off, after
-  two minutes, when the last step is filled, on the in-app inactivity lock, or from the
-  entry's **End** button. The *Sign in* button on an entry starts the same thing from the
-  app. Switch it off in Settings.
-- **2FA codes.** Fields declared as a one-time code (one, or a row of one-digit boxes) are filled
-  with the entry's current code at the tap. An optional setting copies the code after a
-  password fill and clears it after 30 seconds (off by default).
-- **Save and update.** After you submit a login, the system asks to save it; Vaultly then
-  opens, unlocks, and offers *Save*, *Update ‹name›* or nothing if it is already saved.
-  The same screen answers Credential Manager's password save on Android 14+. **Vault
-  Health** has a *Change password* button that opens the site's change-password page and
-  sends the new password to the right entry.
-- **Cards and addresses.** A form that declares card or address fields
-  gets the same chip; it asks for the fingerprint every time. Dropdown (`<select>`)
-  fields are left for you to choose.
-- **Which site is it?** A web domain is believed only from a browser whose package and
-  signing certificate are on the bundled privileged-browser list; any other app that
-  claims a domain is treated as an app.
-- **Which entries belong to it?** Those saved for the same registrable domain (by the
-  bundled Public Suffix List), for the app itself, or for a website Android verified as
-  the app's own, and those you chose there before. Titles and package names that merely
-  look alike are never enough.
-- Fields are found only by what the page or app declares: autofill hints, HTML
-  `autocomplete` and `type`, and the Android input type. Search boxes and contact forms get
-  no chip.
-- **Chrome** has a switch of its own: until *Autofill using another service* is on in
-  Chrome's settings, Chrome never asks Vaultly and suggests addresses typed before.
-  Vaultly's Settings screen tells you when that is the case and opens the right screen.
+If you back up into a cloud app's folder, that app uploads the encrypted file.
 
-| Source | Autofill support |
-| :-- | :-- |
-| **Android — native app login forms** | ✅ Supported (Autofill Framework, API 26+) |
-| **Android — web login forms in a browser** | ✅ Supported (matched by the page's web domain) |
-| **iOS — apps & Safari** | ❌ Not supported (see below) |
+There are no accounts, ads, analytics or crash reporting.
 
-> **iOS note (future work).** iOS autofill is *not* implemented. It would require an
-> `ASCredentialProviderExtension` (a separate app extension using the
-> AuthenticationServices framework) rather than the Android Autofill Service, so it is
-> tracked as future work. Everything else in Vaultly runs on iOS.
->
-> **Limits.** Saving needs Android 9+. Matching an app to its website needs Android 12+.
-> Accessibility-service tricks are not used.
+| Permission | Why | Optional |
+| --- | --- | --- |
+| Internet | Updates, passkey checks and sync | Used only for those |
+| Install packages | Hand a downloaded update to Android's installer | Used only when you update |
+| Autofill service | Fill and save logins | Yes |
+| Credential provider | Passkeys | Yes |
+| Biometrics, fingerprint | Unlock the app and fill | Yes |
+| Camera | Scan QR codes | Yes |
+| Notifications | Backup alerts and a monthly health summary | Yes |
+| Wi-Fi multicast | Find your other phone during sync | Used only for sync |
+| Vibrate | Used by notifications | No |
 
-## 🔑 Passkeys (Android 14+)
+## Limits
 
-Vaultly is an Android **Credential Manager provider**. Turn it on in *Settings →
-Passwords, passkeys & accounts* (or from Vaultly's Settings → Passkeys).
+- No cloud sync, browser extension or desktop app.
+- A field is recognised only by what the app or page declares it to be, so some forms get no suggestion.
+- A login saved for another site is not offered. You can search for it and choose to use it there.
+- Saving logins needs Android 9, and matching an app to its website needs Android 12.
+- Android only. The repository has an iOS project, but no iOS app is released and iOS autofill is not written.
+- Passkeys are covered by tests but have not been checked end to end on a phone.
+- Sync needs both phones open on the Sync screen on the same network.
+- No independent security audit has been published.
+- Without the master password or a recovery key, the vault cannot be opened.
 
-- **Create.** When a site or app offers to create a passkey, choose *Vaultly*,
-  unlock, and confirm. Vaultly generates an **ES256 (P-256)** key pair and answers
-  with a `"none"` attestation. The private key is stored only inside the encrypted
-  vault.
-- **Sign in.** The sign-in sheet shows *Unlock Vaultly*; unlocking lists the
-  passkeys (and saved passwords) for that site or app. Picking one asks you to unlock
-  again, then Vaultly signs the challenge.
-- **Who may ask.** A website's origin is accepted only from browsers on Google's
-  privileged-browser list (bundled), and the RP id must be that origin's domain or a
-  parent of it. An app must be listed in the site's Digital Asset Links file
-  (`https://<site>/.well-known/assetlinks.json`, relation
-  `delegate_permission/common.get_login_creds`), which Vaultly downloads for the
-  check.
-- **Flags.** Every passkey reports user verification (your vault unlock) and is
-  *backup eligible / backed up*, because it travels in encrypted backups. The
-  signature counter stays at 0.
-- **Backups.** Passkeys are included in encrypted `.vkbackup` files and are left
-  out of the plain CSV export.
+## Questions
 
-| What | How it is verified |
-| :-- | :-- |
-| authenticator data, COSE key, attestation object, clientDataJSON, signatures | ✅ JVM unit tests against the W3C WebAuthn L3 test vectors (§16.2) |
-| vault model, backup and CSV handling, request screens | ✅ Dart unit and widget tests |
-| the full flow on a phone (e.g. registering and signing in at webauthn.io) | ⚠️ Not yet verified on a device |
+### Is Vaultly free?
 
-**Limits.** Without the Public Suffix List on the device, an RP id that is a
-multi-label public suffix (such as `co.uk`) is not rejected. Digital Asset Links
-`include` statements are not followed. Saving a *new password* through Credential
-Manager is offered on Android 14+. On Android 13 and older, the Autofill Service above keeps
-filling passwords; passkeys need Android 14.
+Yes. It is free, open source under the MIT licence, and has no ads or paid tier.
 
-## 🔄 Sync: how it works
+### Does Vaultly work offline?
 
-1. **Pair once.** One device shows a QR code holding a one-time secret and its
-   X25519 public key; the other scans it. Both derive a shared key with
-   X25519 + HKDF-SHA256, prove it to each other, and show the same 6-digit code
-   for you to compare before anything is saved.
-2. **Sync.** Open *Settings → Sync devices* on both devices, unlocked, on the
-   same Wi-Fi. They find each other over mDNS (`_vaultly._tcp`), connect over
-   TCP, and run a handshake with fresh ephemeral keys bound to the paired key.
-   Every frame is ChaCha20-Poly1305 encrypted with a counter nonce, so altered,
-   replayed or reordered data is rejected. Only ciphertext crosses the network.
-3. **Merge.** Each item keeps its newest version (by last edit); deletions
-   travel as tombstones. When both devices changed the same item, the newest
-   wins and the other version's password is kept in password history.
+Yes. Saving, searching and filling passwords need no connection. The GitHub build checks GitHub for updates, and you can switch that off.
 
-**Verified by tests:** the merge rules, the handshake and encryption
-(round-trip, wrong key, tampering, replay), pairing key agreement and SAS, and
-a real loopback TCP session. **Needs two real devices to verify:** mDNS
-discovery on actual Wi-Fi (including networks with client isolation or
-multicast filtering), camera scanning of the pairing code, the iOS
-local-network permission prompt, and timing when both devices discover each
-other at once.
+### What if I forget my master password?
 
-**Limits:** both devices must be open on the Sync screen at the same time;
-item times are stored in local time, so devices should share a time zone;
-imported export files and decrypted data live only in memory, but Dart cannot
-guarantee every copy of a string is wiped.
+Create a recovery key while you still know the password. The key lets you set a new one. Without either, the vault cannot be opened.
 
-## 🔒 Privacy & Security
+### Can I import my passwords?
 
-- **Offline-first.** The network is used only for the optional update check (GitHub builds only); when an Android *app* (not a website) asks for a passkey, to download that site's public Digital Asset Links file; and, when you sync, for the encrypted link between your own paired devices on your Wi-Fi.
-- **Unlocked by you.** Your data key is derived from your master password with **Argon2id** (brute-force-resistant), held only in memory while unlocked and wiped on lock.
-- **Encrypted at rest.** The vault is stored as a single file encrypted with **AES-256-GCM**.
-- **No automatic copies.** Android's own app backup and device transfer are off for
-  Vaultly: the vault leaves the phone only in a backup you make.
-- **Your backups, your key.** Backups are encrypted with a separate passphrase — a backup file alone is useless to anyone else.
-- **No accounts, no telemetry, no ads.**
+Yes, from Chrome or Google Password Manager, Bitwarden, 1Password, any CSV file and Google Authenticator transfer codes.
 
-## 📸 Screenshots
+### How do I move to a new phone?
 
-| Vault | Entry & 2FA | Generator | Vault Health |
-| :---: | :---: | :---: | :---: |
-| _coming soon_ | _coming soon_ | _coming soon_ | _coming soon_ |
+Restore an encrypted backup, or pair both phones and sync over the same Wi-Fi.
 
-## 🚀 Getting Started
+### Should I use KeePassDX or Bitwarden instead?
 
-**Prerequisites:** [Flutter SDK](https://docs.flutter.dev/get-started/install) (stable channel) and Android Studio / Xcode.
+Pick KeePassDX if you want the KeePass file format that desktop programs also open. Pick Bitwarden if you want an account that syncs across computers and phones. Vaultly is for people who want the vault on the phone, with no account.
+
+### Has Vaultly been audited?
+
+No independent security audit has been published. The source is open for anyone to read.
+
+## Build from source
+
+You need Flutter 3.41.3 and the Android SDK.
 
 ```sh
-# 1. Clone
 git clone https://github.com/MalicKAbdullah/vaultly.git
 cd vaultly
-
-# 2. Install dependencies (also fetches secure-suite-core)
 flutter pub get
-
-# 3. Run on a connected device or emulator
-flutter run
-```
-
-**Build a release APK:**
-
-```sh
+flutter test
 flutter build apk --release
 ```
 
-**Build for an app store (F-Droid, IzzyOnDroid):**
+Without `android/key.properties` the release build is signed with your debug key, so it cannot update an installed copy from GitHub. Add `--dart-define=OFFLYNE_STORE=fdroid` for a build with no update check.
 
-```sh
-flutter build apk --release --dart-define=OFFLYNE_STORE=fdroid
-```
+[How it works](docs/how-it-works.md) describes the design.
 
-`OFFLYNE_STORE` marks a store build, where the store delivers updates: the
-GitHub update check never runs, and the *Updates* section in Settings and the
-update banner on the home screen are left out. Without the flag you get the
-GitHub build, which checks GitHub Releases for a newer version (on by default,
-switchable in Settings).
+## More from Offlyne
 
-Run the checks the way CI does:
+- [OpenLock](https://offlyne-store.vercel.app/openlock): Keeps your private apps private. Lock any app with a PIN or fingerprint, keep its notifications private and choose when it locks.
+- [Tessera](https://offlyne-store.vercel.app/tessera): Beautiful widgets for your home screen, from clocks and weather to battery and calendar, styled the way you like.
+- [Aithra](https://offlyne-store.vercel.app/aithra): A private AI assistant that lives on your phone. Talk to it, ask about your photos and documents, and let it help with everyday tasks.
+- [Budgetly](https://offlyne-store.vercel.app/budgetly): A complete picture of your money: spending, budgets, accounts and what you share with friends, all in one place.
+- [Reflect](https://offlyne-store.vercel.app/reflect): A private journal for your thoughts, photos and moods over time.
+- [Ledgerly](https://offlyne-store.vercel.app/ledgerly): Helps freelancers send invoices, follow payments and see what they earn.
+- [DoseWise](https://offlyne-store.vercel.app/dosewise): Medication reminders for you and the people you care for.
 
-```sh
-flutter analyze
-flutter test
-```
+## Licence
 
-## 🧱 Built With
-
-- **Flutter** & **Dart** — one codebase, Android & iOS
-- **Riverpod** (state) · **go_router** (navigation) · **local_auth** (biometrics) · native **Autofill Service**
-- [**secure-suite-core**](https://github.com/MalicKAbdullah/secure-suite-core) — shared encryption, storage & design system
-
-## 📄 License
-
-[MIT](LICENSE) © 2026 Abdullah Malik — part of the [Secure Suite](https://github.com/MalicKAbdullah/secure-suite-core).
+[MIT](LICENSE), copyright 2026 Abdullah Malik.
