@@ -52,10 +52,13 @@ object DatasetFactory {
         }.build()
     }
 
-    /** Authentication intents must be mutable: the system adds the fill context. */
-    fun authIntent(context: Context, requestCode: Int, intent: Intent): PendingIntent {
-        var flags = PendingIntent.FLAG_CANCEL_CURRENT
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) flags = flags or PendingIntent.FLAG_MUTABLE
-        return PendingIntent.getActivity(context, requestCode, intent, flags)
+    /**
+     * Mutable, because the system adds the fill context. [intent] carries
+     * its own identity (see [FillRequestIntents.forRequest]), so no request
+     * replaces another's.
+     */
+    fun authIntent(context: Context, intent: Intent): PendingIntent {
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+        return PendingIntent.getActivity(context, 0, intent, flags)
     }
 }

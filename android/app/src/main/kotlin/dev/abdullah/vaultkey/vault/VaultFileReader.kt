@@ -43,17 +43,17 @@ data class IdentityRecord(
  * in `test/fixtures/contract/` pin the two sides together.
  */
 data class VaultRecord(
-    val id: String,
-    val title: String,
+    override val id: String,
+    override val title: String,
     val username: String,
     val password: String,
-    val url: String,
+    override val url: String,
     val category: String,
     val totp: TotpParams?,
     val hasPasskey: Boolean,
     val card: CardRecord? = null,
     val identity: IdentityRecord? = null,
-)
+) : Matchable
 
 /**
  * Reads the vault file Dart writes: `salt(32) | nonce(12) | AES-256-GCM
@@ -101,37 +101,39 @@ object VaultFileReader {
         check(version in 1..NEWEST_FORMAT) { "Unknown vault format $version" }
         val entries = doc.getJSONArray("entries")
         return List(entries.length()) { i ->
-            val e = entries.getJSONObject(i)
-            VaultRecord(
-                id = e.getString("id"),
-                title = e.getString("title"),
-                username = e.getString("username"),
-                password = e.getString("password"),
-                url = e.getString("url"),
-                category = e.getString("category"),
-                totp = e.optJSONObject("totp")?.let { t ->
-                    TotpParams(
-                        secret = t.getString("secret"),
-                        algorithm = t.getString("algorithm"),
-                        digits = t.getInt("digits"),
-                        period = t.getInt("period"),
-                    )
-                },
-                hasPasskey = e.has("passkey"),
-                card = e.optJSONObject("card")?.let { c ->
-                    CardRecord(
-                        c.getString("holder"), c.getString("number"), c.getString("expMonth"),
-                        c.getString("expYear"), c.getString("cvc"),
-                    )
-                },
-                identity = e.optJSONObject("identity")?.let { i ->
-                    IdentityRecord(
-                        i.getString("fullName"), i.getString("email"), i.getString("phone"),
-                        i.getString("address1"), i.getString("address2"), i.getString("city"),
-                        i.getString("region"), i.getString("postalCode"), i.getString("country"),
-                    )
-                },
-            )
+            record(entries.getJSONObject(i))
         }
     }
+
+    /** One entry in the shape Dart's `VaultEntry.toJson` writes. */
+    fun record(e: JSONObject) = VaultRecord(
+        id = e.getString("id"),
+        title = e.getString("title"),
+        username = e.getString("username"),
+        password = e.getString("password"),
+        url = e.getString("url"),
+        category = e.getString("category"),
+        totp = e.optJSONObject("totp")?.let { t ->
+            TotpParams(
+                secret = t.getString("secret"),
+                algorithm = t.getString("algorithm"),
+                digits = t.getInt("digits"),
+                period = t.getInt("period"),
+            )
+        },
+        hasPasskey = e.has("passkey"),
+        card = e.optJSONObject("card")?.let { c ->
+            CardRecord(
+                c.getString("holder"), c.getString("number"), c.getString("expMonth"),
+                c.getString("expYear"), c.getString("cvc"),
+            )
+        },
+        identity = e.optJSONObject("identity")?.let { i ->
+            IdentityRecord(
+                i.getString("fullName"), i.getString("email"), i.getString("phone"),
+                i.getString("address1"), i.getString("address2"), i.getString("city"),
+                i.getString("region"), i.getString("postalCode"), i.getString("country"),
+            )
+        },
+    )
 }

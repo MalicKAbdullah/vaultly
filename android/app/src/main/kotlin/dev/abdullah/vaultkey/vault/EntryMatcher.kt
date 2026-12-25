@@ -3,132 +3,137 @@ package dev.abdullah.vaultkey.vault
 import java.net.URI
 import java.net.URISyntaxException
 
+/** Why an entry belongs to a page or app. Declared best first: the order entries are listed in. */
+enum class Match {
+    /** Saved for exactly this host. */
+    SAME_HOST,
+
+    /** The user chose this entry here before. */
+    LINKED,
+
+    /** Saved for this app, as `androidapp://<package>`. */
+    SAME_APP,
+
+    /** Saved for another host of the same site (`google.com` on `accounts.google.com`). */
+    SAME_SITE,
+
+    /** Saved for a website that Android verified as this app's own. */
+    APP_SITE,
+
+    /** Saved for a site that signs in with the same accounts (`youtube.com` on `accounts.google.com`). */
+    SISTER_SITE,
+}
+
 /**
- * Ranks vault entries against a fill target from the entry's own data and
- * the structure of hosts and package names; no word lists. A port of Dart's
- * `AutofillMatcher`, held to the same vectors
- * (`test/fixtures/contract/matcher_vectors.json`), plus the app's label,
- * which only the device can read:
- *
- * - a web [domain] (trusted browsers only) matches an entry for the same
- *   host, a parent or child of it, or one whose title holds a label of the
- *   host as a whole word (the last label, the top-level domain, is not
- *   compared);
- * - an app [packageName] matches an entry saved as `androidapp://<package>`,
- *   an entry for the domain the package declares by the reverse-domain
- *   convention or a subdomain of it, or an entry whose title holds the
- *   app's label as whole words.
- *
- * A request carries a web domain or an app package, never both.
+ * What is known for certain about the page or app asking for a login. A
+ * request names a web [host] (trusted browsers only) or an app
+ * [packageName], never both.
  */
-object EntryMatcher {
+data class MatchTarget(
+    val host: String?,
+    val packageName: String?,
+    /** Hosts whose Digital Asset Links Android verified against the app's signing certificate. */
+    val appHosts: Set<String> = emptySet(),
+    /** Entries the user chose here before. */
+    val linkedIds: Set<String> = emptySet(),
+    /**
+     * The page an app's views say they show. Any app can say anything, so it
+     * never adds an entry, only rules out those saved for somewhere else.
+     */
+    val claimedHost: String? = null,
+    /** An `http` page: only entries saved for `http`, or chosen here, belong on it. */
+    val cleartext: Boolean = false,
+)
 
-    const val EXACT_HOST = 100
-    const val RELATED_HOST = 80
-    const val SAME_APP = 100
-    const val PACKAGE_DOMAIN = 60
-    const val TITLE_LABEL = 40
-    const val TITLE_APP_LABEL = 30
+/** The parts of an entry that say where it belongs. */
+interface Matchable {
+    val id: String
+    val title: String
+    val url: String
+}
 
-    /** The URL scheme an entry saved for an Android app carries. */
-    const val APP_SCHEME = "androidapp://"
+/**
+ * Decides which entries belong to a page or app, only from facts that a
+ * third party cannot forge: the entry's saved address, the host a trusted
+ * browser reports, the websites Android verified for an app, and the
+ * user's own earlier choice. Titles, app names and package-name
+ * conventions are never evidence: anyone can publish `com.github.anything`
+ * or call a page's host `mail`.
+ */
+class EntryMatcher(private val sites: Sites) {
 
-    private val nonWord = Regex("[^\\p{L}\\p{N}]+")
+    /** How [entry] belongs to [target], or null when it does not. */
+    fun match(entry: Matchable, target: MatchTarget): Match? {
+        val linked = if (entry.id in target.linkedIds) Match.LINKED else null
+        return listOfNotNull(matchAddress(entry, target), linked).minOrNull()
+    }
 
     /**
-     * How well [entry] matches the request. 0 means no match. [appLabel] is
-     * the requesting app's label, when the request is an app's.
+     * How the address [entry] is saved for belongs to [target], leaving the
+     * user's choices aside. Null means a login typed at [target] may be
+     * another account's: it must not change [entry].
      */
-    fun score(entry: VaultRecord, domain: String?, packageName: String?, appLabel: String?): Int {
+    fun matchAddress(entry: Matchable, target: MatchTarget): Match? {
+        if (target.cleartext && !isCleartext(entry.url)) return null
         val entryHost = normalizeHost(entry.url)
-        if (domain != null) {
-            val host = normalizeHost(domain)
-            if (host.isEmpty()) return 0
-            if (entryHost.isNotEmpty()) {
-                if (entryHost == host) return EXACT_HOST
-                if (host.endsWith(".$entryHost") || entryHost.endsWith(".$host")) return RELATED_HOST
-            }
-            return if (titleNamesHost(entry.title, host)) TITLE_LABEL else 0
+        return when {
+            target.host != null -> matchHost(entryHost, normalizeHost(target.host))
+            target.packageName != null -> matchApp(entry, entryHost, target)
+            else -> null
         }
-        if (packageName == null) return 0
-        val pkg = packageName.lowercase()
-        if (appPackage(entry.url) == pkg) return SAME_APP
-        if (entryHost.isNotEmpty() && packageDomains(pkg).any { entryHost == it || entryHost.endsWith(".$it") }) {
-            return PACKAGE_DOMAIN
+    }
+
+    private fun matchHost(entryHost: String, host: String): Match? = when {
+        entryHost.isEmpty() || host.isEmpty() -> null
+        entryHost == host -> Match.SAME_HOST
+        sites.siteOf(entryHost) == sites.siteOf(host) -> Match.SAME_SITE
+        sites.siteOf(entryHost) in sites.sharingAccountsWith(host) -> Match.SISTER_SITE
+        else -> null
+    }
+
+    private fun matchApp(entry: Matchable, entryHost: String, target: MatchTarget): Match? {
+        val claimed = target.claimedHost?.let(::normalizeHost)
+        if (appPackage(entry.url) == target.packageName!!.lowercase()) {
+            // The app's login is for its own screens and its own site's pages.
+            val own = claimed == null || target.appHosts.any { matchHost(normalizeHost(it), claimed) != null }
+            return if (own) Match.SAME_APP else null
         }
-        if (appLabel != null && titleHoldsLabel(entry.title, appLabel)) return TITLE_APP_LABEL
-        return 0
+        if (claimed != null && matchHost(entryHost, claimed) == null) return null
+        val best = target.appHosts.mapNotNull { matchHost(entryHost, normalizeHost(it)) }.minOrNull() ?: return null
+        return if (best == Match.SISTER_SITE) Match.SISTER_SITE else Match.APP_SITE
     }
 
-    /**
-     * The domains a package declares by the reverse-domain convention: its
-     * first two labels reversed (`com.github.android` → github.com) and its
-     * first three (`uk.co.bank.app` → bank.co.uk).
-     */
-    fun packageDomains(packageName: String): List<String> {
-        val labels = packageName.split('.')
-        return listOf(2, 3).filter { labels.size >= it }.map { labels.take(it).reversed().joinToString(".") }
-    }
-
-    /** Whether [title] holds, as a whole word, a label of [host] other than the last (the top-level domain). */
-    fun titleNamesHost(title: String, host: String): Boolean {
-        val words = words(title).toSet()
-        return host.split('.').dropLast(1).any { it.isNotEmpty() && it in words }
-    }
-
-    /** Whether [title] holds every word of [label], in order and side by side. */
-    fun titleHoldsLabel(title: String, label: String): Boolean {
-        val labelWords = words(label)
-        if (labelWords.isEmpty()) return false
-        val titleWords = words(title)
-        return titleWords.windowed(labelWords.size).any { it == labelWords }
-    }
-
-    private fun words(text: String): List<String> = text.lowercase().split(nonWord).filter { it.isNotEmpty() }
-
-    /** Entries that match, best first (ties by title, case-insensitive). */
-    fun rank(entries: List<VaultRecord>, domain: String?, packageName: String?, appLabel: String?): List<VaultRecord> =
+    /** The entries that belong to [target], best first, ties by title. */
+    fun <E : Matchable> rank(entries: List<E>, target: MatchTarget): List<Pair<E, Match>> =
         entries
-            .map { it to score(it, domain, packageName, appLabel) }
-            .filter { it.second > 0 }
-            .sortedWith(compareByDescending<Pair<VaultRecord, Int>> { it.second }.thenBy { it.first.title.lowercase() })
-            .map { it.first }
+            .mapNotNull { entry -> match(entry, target)?.let { entry to it } }
+            .sortedWith(compareBy({ it.second }, { it.first.title.lowercase() }))
 
-    /**
-     * The one entry that may be filled without showing a list, or null.
-     *
-     * That needs exactly one entry with any signal for the target, and that
-     * entry saved for the page host exactly ([domain] is only ever a trusted
-     * browser's page). Any second candidate, however weak its match, means
-     * the user has a choice to make; a title or subdomain match is no
-     * evidence about the site, and one fingerprint must never send a
-     * password to a look-alike. An app has no host, so it always gets the
-     * list.
-     */
-    fun confirmed(entries: List<VaultRecord>, domain: String?, packageName: String?): VaultRecord? {
-        if (domain == null) return null
-        val candidates = entries.filter { !it.hasPasskey && score(it, domain, packageName, appLabel = null) > 0 }
-        val only = candidates.singleOrNull() ?: return null
-        return only.takeIf { score(it, domain, null, appLabel = null) == EXACT_HOST }
-    }
+    companion object {
+        /** The URL scheme an entry saved for an Android app carries. */
+        const val APP_SCHEME = "androidapp://"
 
-    /** The package of an entry saved for an app, or null for any other URL. */
-    fun appPackage(url: String): String? {
-        val value = url.trim().lowercase()
-        if (!value.startsWith(APP_SCHEME)) return null
-        return value.substring(APP_SCHEME.length).substringBefore('/').ifEmpty { null }
-    }
+        /** Whether an entry is saved for an unencrypted site. An address without a scheme is taken as `https`. */
+        fun isCleartext(url: String): Boolean = url.trim().startsWith("http://", ignoreCase = true)
 
-    /** Lower-cased host without scheme, path, port, or a leading `www.`; empty for an app entry. */
-    fun normalizeHost(raw: String): String {
-        var value = raw.trim().lowercase()
-        if (value.isEmpty() || value.startsWith(APP_SCHEME)) return ""
-        if (!value.contains("://")) value = "https://$value"
-        val host = try {
-            URI(value).host
-        } catch (_: URISyntaxException) {
-            null
-        } ?: return ""
-        return host.removePrefix("www.")
+        /** The package of an entry saved for an app, or null for any other URL. */
+        fun appPackage(url: String): String? {
+            val value = url.trim().lowercase()
+            if (!value.startsWith(APP_SCHEME)) return null
+            return value.substring(APP_SCHEME.length).substringBefore('/').ifEmpty { null }
+        }
+
+        /** Lower-cased host without scheme, path, port, or a leading `www.`; empty for an app entry. */
+        fun normalizeHost(raw: String): String {
+            var value = raw.trim().lowercase()
+            if (value.isEmpty() || value.startsWith(APP_SCHEME)) return ""
+            if (!value.contains("://")) value = "https://$value"
+            val host = try {
+                URI(value).host
+            } catch (_: URISyntaxException) {
+                null
+            } ?: return ""
+            return host.removePrefix("www.").removeSuffix(".")
+        }
     }
 }

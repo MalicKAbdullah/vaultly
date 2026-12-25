@@ -18,6 +18,7 @@ import 'package:vaultkey/src/features/health/services/vault_health_analyzer.dart
 import 'package:vaultkey/src/features/vault/models/vault_entry.dart';
 import 'package:vaultkey/src/features/vault/providers/vault_providers.dart';
 import 'package:vaultkey/src/features/vault/widgets/entry_tile.dart';
+import 'package:vaultkey/src/features/vault/widgets/home_star_card.dart';
 
 /// Home tab: the search field, the vault at a glance (health, two-factor
 /// coverage), filters, and the items grouped into favorites and the rest.
@@ -197,6 +198,11 @@ class _VaultListScreenState extends ConsumerState<VaultListScreen> {
               icon: Icons.cloud_off_outlined,
             ),
           ),
+        ),
+      if (browsing)
+        const SliverPadding(
+          padding: EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
+          sliver: SliverToBoxAdapter(child: HomeStarCard()),
         ),
       const SliverToBoxAdapter(child: _FilterChips()),
     ];

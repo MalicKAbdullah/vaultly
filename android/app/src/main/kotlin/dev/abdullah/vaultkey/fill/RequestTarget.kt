@@ -8,6 +8,9 @@ import dev.abdullah.vaultkey.R
 import dev.abdullah.vaultkey.passkey.AppSigning
 import org.json.JSONObject
 
+/** A page as the views on screen report it. [cleartext] is an `http` page: anyone on the network can read or alter it. */
+data class WebPage(val host: String, val cleartext: Boolean)
+
 /**
  * Who a fill request is for.
  *
@@ -17,38 +20,53 @@ import org.json.JSONObject
  * describe themselves.
  */
 sealed class RequestTarget {
+    /** Whether what is filled here travels unencrypted. */
+    abstract val cleartext: Boolean
+
     /** A page shown by a trusted browser. */
-    data class Web(val host: String, val browserPackage: String) : RequestTarget()
+    data class Web(
+        val host: String,
+        val browserPackage: String,
+        override val cleartext: Boolean = false,
+    ) : RequestTarget()
 
     /**
      * A native app. [certSha256] identifies its signer(s) (null when the
-     * package's signing info cannot be read); [claimedDomain] is a domain
-     * its views report, never trusted.
+     * package's signing info cannot be read). [claimedPage] is the page the
+     * filled views say they show, null for the app's own views. It proves
+     * nothing; it only narrows what the app is given, so a login of the app
+     * or of one page never goes to another page inside it.
      */
     data class App(
         val packageName: String,
         val certSha256: String?,
-        val claimedDomain: String?,
-    ) : RequestTarget()
+        val claimedPage: WebPage?,
+    ) : RequestTarget() {
+        override val cleartext: Boolean get() = claimedPage?.cleartext == true
+    }
 
     companion object {
+        /** One text for a set of signing certificates, whatever their order. */
+        fun fingerprint(signers: List<ByteArray>): String =
+            signers.map { AppSigning.sha256Fingerprint(it) }.sorted().joinToString(",")
+
         /** [signers] are the package's current signing certificates, null when unreadable. */
         fun resolve(
             packageName: String,
             signers: List<ByteArray>?,
-            webDomain: String?,
+            page: WebPage?,
             allowlist: BrowserAllowlist,
         ): RequestTarget {
             val fingerprints = signers?.map { AppSigning.sha256Fingerprint(it) }
-            if (webDomain != null && fingerprints != null &&
+            if (page != null && fingerprints != null &&
                 allowlist.isTrusted(packageName, fingerprints)
             ) {
-                return Web(webDomain, packageName)
+                return Web(page.host, packageName, page.cleartext)
             }
             return App(
                 packageName = packageName,
-                certSha256 = fingerprints?.sorted()?.joinToString(","),
-                claimedDomain = webDomain,
+                certSha256 = signers?.let(::fingerprint),
+                claimedPage = page,
             )
         }
     }

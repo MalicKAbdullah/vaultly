@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import 'package:vaultkey/src/core/di.dart';
+import 'package:vaultkey/src/core/interfaces/entry_matching.dart';
 import 'package:vaultkey/src/core/interfaces/credential_bridge.dart';
 import 'package:vaultkey/src/features/passkeys/services/passkey_vault.dart';
 import 'package:vaultkey/src/features/vault/providers/vault_providers.dart';
@@ -46,12 +47,24 @@ final class CredentialRequestNotifier
   /// Lists the passkeys and passwords the vault holds for the asker.
   Future<void> answerListing(CredentialListingRequest request) async {
     final entries = await ref.read(vaultEntriesProvider.future);
+    final passwords = request.wantsPasswords
+        ? await ref.read(entryMatchingProvider).rank(
+            PasskeyVault.withPassword(entries),
+            (
+              domain: request.domain,
+              package: request.package,
+              claimedDomain: null,
+              // Browsers offer Credential Manager on secure pages only.
+              cleartext: false,
+            ),
+          )
+        : const <PlacedEntry>[];
     await _bridge.list(
       passkeys: [
         for (final e in PasskeyVault.passkeysFor(entries, request.rpIds))
           e.passkey!,
       ],
-      passwords: PasskeyVault.passwordsFor(entries, request),
+      passwords: [for (final p in passwords) p.entry],
     );
   }
 
@@ -96,7 +109,7 @@ final class CredentialRequestNotifier
 typedef PasskeyProviderStatus = ({bool supported, bool enabled});
 
 final passkeyProviderStatusProvider =
-    FutureProvider<PasskeyProviderStatus>((ref) async {
+    FutureProvider.autoDispose<PasskeyProviderStatus>((ref) async {
   final bridge = ref.watch(credentialBridgeProvider);
   final supported = await bridge.isSupported();
   return (supported: supported, enabled: supported && await bridge.isEnabled());

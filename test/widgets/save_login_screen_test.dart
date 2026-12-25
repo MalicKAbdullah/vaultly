@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vaultkey/src/core/di.dart';
 import 'package:vaultkey/src/core/interfaces/autofill_bridge.dart';
+import 'package:vaultkey/src/features/autofill/providers/autofill_providers.dart';
 import 'package:vaultkey/src/features/autofill/screens/save_login_screen.dart';
 import 'package:vaultkey/src/features/vault/models/vault_entry.dart';
 import 'package:vaultkey/src/features/vault/providers/vault_providers.dart';
@@ -27,6 +28,7 @@ void main() {
       overrides: [
         autofillBridgeProvider.overrideWithValue(bridge),
         fillSessionBridgeProvider.overrideWithValue(session),
+        entryMatchingProvider.overrideWithValue(FakeEntryMatching()),
         clockProvider.overrideWithValue(FixedClock(DateTime(2026, 7, 5))),
         vaultEntriesProvider.overrideWith(
           () => writeFails
@@ -42,8 +44,7 @@ void main() {
         child: const MaterialApp(home: SaveLoginScreen()),
       ),
     );
-    await tester.pump();
-    await tester.pump();
+    await tester.pumpAndSettle();
     return (bridge, container);
   }
 
@@ -58,10 +59,29 @@ void main() {
     await tester.tap(find.text('Save'));
     await tester.pump();
     await tester.pump();
+    // Still pending while the window closes, so the router stays here.
+    expect(container.read(pendingSaveProvider).valueOrNull, isNotNull);
     final saved = container.read(vaultEntriesProvider).requireValue.single;
     expect((saved.title, saved.username, saved.password, saved.url),
         ('a.com', 'ada', 'pw', 'a.com'));
     expect(bridge.finishedSaves, ['Saved to Vaultly']);
+    expect(bridge.linkedEntries, [saved.id]);
+  });
+
+  testWidgets('a page that never showed the account asks for it', (
+    tester,
+  ) async {
+    final (_, container) = await pump(
+      tester,
+      const CapturedLogin(
+          sourceName: 'a.com', username: '', password: 'pw', host: 'a.com'),
+      const [],
+    );
+    await tester.enterText(find.byType(TextField), 'ada');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    final saved = container.read(vaultEntriesProvider).requireValue.single;
+    expect(saved.username, 'ada');
   });
 
   testWidgets('a changed password updates the entry and keeps the old one', (

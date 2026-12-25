@@ -35,6 +35,7 @@ object FormDump {
         if (node.isTextField) put("text", true)
         if (!node.isVisible) put("hidden", true)
         node.webDomain?.let { put("domain", it) }
+        node.webScheme?.let { put("scheme", it) }
         if (node.children.isNotEmpty()) put("children", JSONArray(node.children.map(::toJson)))
     }
 }

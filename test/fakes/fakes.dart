@@ -6,6 +6,7 @@ import 'package:core_storage/core_storage.dart';
 import 'package:vaultkey/src/core/background_worker.dart';
 import 'package:vaultkey/src/core/clock.dart';
 import 'package:vaultkey/src/core/interfaces/autofill_bridge.dart';
+import 'package:vaultkey/src/core/interfaces/entry_matching.dart';
 import 'package:vaultkey/src/core/interfaces/fill_session_bridge.dart';
 import 'package:vaultkey/src/core/interfaces/key_derivation.dart';
 import 'package:vaultkey/src/core/interfaces/vault_file_store.dart';
@@ -186,7 +187,14 @@ final class FakeAutofillBridge implements IAutofillBridge {
   bool supported;
   bool enabled;
 
-  ({String username, String password, Map<String, Object>? totp})? completed;
+  /// What Android decides about [request]; by default every entry of the
+  /// vault is listed.
+  AutofillPlan Function(List<VaultEntry> entries) planFor = (entries) {
+    final ids = [for (final e in entries) e.id];
+    return AutofillPlan(ranked: ids, answerable: ids.toSet());
+  };
+
+  ({VaultEntry entry, bool belongsHere})? completed;
   bool cancelled = false;
   int openSettingsCalls = 0;
 
@@ -194,14 +202,11 @@ final class FakeAutofillBridge implements IAutofillBridge {
   Future<AutofillFillRequest?> pendingRequest() async => request;
 
   @override
-  Future<bool> complete({
-    required String username,
-    required String password,
-    required Map<String, Object>? totp,
-  }) async {
-    completed = (username: username, password: password, totp: totp);
-    return true;
-  }
+  Future<AutofillPlan> plan(List<VaultEntry> entries) async => planFor(entries);
+
+  @override
+  Future<void> complete(VaultEntry entry, {required bool belongsHere}) async =>
+      completed = (entry: entry, belongsHere: belongsHere);
 
   @override
   Future<void> cancel() async => cancelled = true;
@@ -221,18 +226,47 @@ final class FakeAutofillBridge implements IAutofillBridge {
   int forgetCalls = 0;
   CapturedLogin? save;
   final List<String?> finishedSaves = [];
+  final List<String?> linkedEntries = [];
 
   @override
   Future<CapturedLogin?> pendingSave() async => save;
 
   @override
-  Future<void> finishSave({String? message}) async {
+  Future<void> finishSave({String? message, String? entryId}) async {
     finishedSaves.add(message);
+    linkedEntries.add(entryId);
     save = null;
+  }
+
+  Map<String, String> browsers = const {};
+  final List<String> openedBrowserSettings = [];
+
+  @override
+  Future<Map<String, String>> browsersNotUsingAutofill() async => browsers;
+
+  @override
+  Future<bool> openBrowserSettings(String package) async {
+    openedBrowserSettings.add(package);
+    return true;
   }
 
   @override
   Future<void> forgetFillState() async => forgetCalls++;
+}
+
+/// Entries belong to a place when they are saved for exactly it. The real
+/// rules are Kotlin's and tested there.
+final class FakeEntryMatching implements IEntryMatching {
+  @override
+  Future<List<PlacedEntry>> rank(
+    List<VaultEntry> entries,
+    LoginPlace place,
+  ) async =>
+      [
+        for (final e in entries)
+          if (e.url == (place.domain ?? 'androidapp://${place.package}'))
+            (entry: e, savedHere: true),
+      ];
 }
 
 /// Builds a [VaultEntry] with sensible defaults for tests.

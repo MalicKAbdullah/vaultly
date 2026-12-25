@@ -4,6 +4,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.annotation.RequiresApi
+import dev.abdullah.vaultkey.fill.MatchChannel
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -30,5 +31,7 @@ class CredentialProviderActivity : FlutterFragmentActivity() {
             .setMethodCallHandler(BiometricKeyVault(this))
         MethodChannel(messenger, CredentialChannel.CHANNEL)
             .setMethodCallHandler(CredentialChannel(this, CredentialRequestSession(this)))
+        MethodChannel(messenger, MatchChannel.CHANNEL)
+            .setMethodCallHandler(MatchChannel(this))
     }
 }

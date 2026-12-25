@@ -5,20 +5,17 @@ import dev.abdullah.vaultkey.R
 import org.json.JSONObject
 
 /**
- * Sites that share one sign-in across several domains (an identity
- * provider's own hops). A bundled, curated table: a session that covers one
- * member covers the others.
+ * Sites that sign in with the same accounts, such as `gmail.com` and
+ * `google.com`. A group belongs in the bundled table only when one account
+ * works on every member (not merely one owner: Facebook and Instagram
+ * accounts are different accounts) and no member serves pages written by
+ * its users.
  */
 class EquivalentDomains(private val groups: List<Set<String>>) {
 
-    /** [host] itself plus every member of each group it belongs to. */
-    fun expand(host: String): Set<String> {
-        val out = linkedSetOf(host)
-        for (group in groups) {
-            if (group.any { host == it || host.endsWith(".$it") }) out.addAll(group)
-        }
-        return out
-    }
+    /** [site] itself plus every member of each group it belongs to. */
+    fun expand(site: String): Set<String> =
+        groups.filter { site in it }.fold(linkedSetOf(site)) { all, group -> all.apply { addAll(group) } }
 
     companion object {
         @Volatile private var loaded: EquivalentDomains? = null

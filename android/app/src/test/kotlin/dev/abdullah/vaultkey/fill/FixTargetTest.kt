@@ -1,5 +1,6 @@
 package dev.abdullah.vaultkey.fill
 
+import dev.abdullah.vaultkey.bundledSites
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -8,7 +9,6 @@ import org.junit.Test
 
 class FixTargetTest {
     private var now = 1_000L
-    private val equivalents = EquivalentDomains.parse("""{"groups":[["google.com","youtube.com"]]}""")
     private val chrome = "com.android.chrome"
 
     @Before fun setUp() {
@@ -18,7 +18,7 @@ class FixTargetTest {
 
     @After fun tearDown() = FixTarget.end()
 
-    private fun start(url: String) = FixTarget.start("entry-1", SessionScope.forSite(url, equivalents))
+    private fun start(url: String) = FixTarget.start("entry-1", SessionScope.forSite(url, bundledSites))
 
     @Test
     fun `the save request on the entry's site carries the fix`() {
@@ -38,7 +38,7 @@ class FixTargetTest {
     fun `another site or an app does not`() {
         start("https://github.com")
         assertNull(FixTarget.entryFor(RequestTarget.Web("gitlab.com", chrome)))
-        assertNull(FixTarget.entryFor(RequestTarget.App("com.github.android", "AA", "github.com")))
+        assertNull(FixTarget.entryFor(RequestTarget.App("com.github.android", "AA", WebPage("github.com", cleartext = false))))
     }
 
     @Test

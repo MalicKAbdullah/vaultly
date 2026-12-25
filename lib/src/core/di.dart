@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:core_backup/core_backup.dart';
 import 'package:core_crypto/core_crypto.dart';
 import 'package:core_notify/core_notify.dart';
+import 'package:core_star/core_star.dart';
 import 'package:core_storage/core_storage.dart';
 import 'package:core_update/core_update.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,6 +13,7 @@ import 'package:vaultkey/src/core/app_info.dart';
 import 'package:vaultkey/src/core/background_worker.dart';
 import 'package:vaultkey/src/core/clock.dart';
 import 'package:vaultkey/src/core/interfaces/autofill_bridge.dart';
+import 'package:vaultkey/src/core/interfaces/entry_matching.dart';
 import 'package:vaultkey/src/core/interfaces/fill_session_bridge.dart';
 import 'package:vaultkey/src/core/interfaces/biometric_key_vault.dart';
 import 'package:vaultkey/src/core/interfaces/key_derivation.dart';
@@ -75,6 +77,10 @@ final fillSessionBridgeProvider = Provider<IFillSessionBridge>(
 
 final autofillBridgeProvider = Provider<IAutofillBridge>(
   (_) => const MethodChannelAutofillBridge(),
+);
+
+final entryMatchingProvider = Provider<IEntryMatching>(
+  (_) => const MethodChannelEntryMatching(),
 );
 
 final biometricAuthenticatorProvider = Provider<IBiometricAuthenticator>(
@@ -161,7 +167,7 @@ const bool storeBuild = bool.hasEnvironment('OFFLYNE_STORE');
 const String updateAutoCheckKey = 'vaultkey_update_autocheck';
 
 final updateServiceProvider = Provider<IUpdateService>(
-  (_) => GithubUpdateService(owner: 'MalicKAbdullah', repo: 'vaultly'),
+  (_) => GithubUpdateService(owner: AppInfo.owner, repo: AppInfo.repo),
 );
 
 /// Auto-check preference (persisted; on by default). Toggle in Settings.
@@ -185,6 +191,19 @@ final updateCheckProvider = FutureProvider<UpdateInfo?>((ref) async {
 
 /// Session-only dismissal of the update banner.
 final updateDismissedProvider = StateProvider<bool>((_) => false);
+
+/// The quiet request for a GitHub star (core_star).
+final starPromptProvider = Provider<StarPrompt>((ref) {
+  final prompt = StarPrompt(
+    const StarProject(
+      appName: AppInfo.name,
+      owner: AppInfo.owner,
+      repo: AppInfo.repo,
+    ),
+  );
+  ref.onDispose(prompt.dispose);
+  return prompt;
+});
 
 // -- Notifications (core_notify) ------------------------------------------
 

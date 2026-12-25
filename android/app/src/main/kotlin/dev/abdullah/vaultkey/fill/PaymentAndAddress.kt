@@ -20,12 +20,15 @@ object PaymentAndAddress {
 
     fun tokens(autofillHints: List<String>, attributes: Map<String, String>): Set<String> = buildSet {
         autofillHints.forEach { add(normalize(it)) }
-        attributes["autocomplete"]?.split(' ')?.forEach { add(normalize(it)) }
-        // Chrome lists one or more field types, separated by commas.
-        attributes["ua-autofill-hints"]?.split(',', ' ')?.forEach { add(normalize(it)) }
-        attributes["computed-autofill-hints"]?.split(',', ' ')?.forEach { add(normalize(it)) }
+        listOf("autocomplete", "ua-autofill-hints", "computed-autofill-hints").forEach { name ->
+            attributes[name]?.let { addAll(names(it)) }
+        }
         remove("")
     }
+
+    /** The names in one attribute value: `autocomplete` separates them by spaces, Chrome its field types by commas. */
+    fun names(value: String): Set<String> =
+        value.split(',', ' ').map(::normalize).filterTo(LinkedHashSet()) { it.isNotEmpty() }
 
     private fun normalize(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
 

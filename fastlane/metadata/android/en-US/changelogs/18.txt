@@ -1,0 +1,1 @@
+Autofill now offers only the right account for each site and app. One pick covers email, password and 2FA code. Sign-up and contact forms are offered no login. Settings warns you when Chrome is not using Vaultly. Seven unused permissions are gone. Android's own backup is off, so move phones with Vaultly's backup or sync. Star on GitHub is now in Settings.

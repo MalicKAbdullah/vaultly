@@ -1,63 +1,65 @@
 package dev.abdullah.vaultkey.fill
 
 import dev.abdullah.vaultkey.vault.EntryMatcher
+import dev.abdullah.vaultkey.vault.Match
+import dev.abdullah.vaultkey.vault.MatchTarget
 import dev.abdullah.vaultkey.vault.VaultRecord
 
 /** What to do with the unlocked vault for one fill request. */
 sealed class FillPlan {
-    /** The only login for the target: fill it without asking. */
+    /** The only login that belongs here: fill it without asking. */
     data class Fill(val record: VaultRecord) : FillPlan()
 
-    /** Show [ranked] first, the whole vault behind the search box. */
+    /** Show [ranked]; the rest of the vault stays behind the search box. */
     data class Choose(val ranked: List<VaultRecord>) : FillPlan()
 
     companion object {
         /**
          * [lastUsedId] only orders the list: the entry picked here before
-         * comes first. It never fills by itself, so another account on the
-         * same site is always one tap away.
-         *
-         * [sisterHosts] are the domains that share the page's sign-in (from
-         * [EquivalentDomains]): an account saved under gmail.com is a real
-         * candidate on accounts.google.com, so it is listed and it rules out
-         * filling any single entry without the list.
+         * comes first, so another account stays one tap away.
+         * [askedAgain] is a second request for a step that was just filled:
+         * the user wants something else, so nothing fills without a choice.
          */
-        fun of(
+        fun login(
             records: List<VaultRecord>,
-            target: RequestTarget,
-            /** The app's label for an app target, null for a web page. */
-            appLabel: String?,
+            target: MatchTarget,
+            matcher: EntryMatcher,
             lastUsedId: String?,
-            needsCode: Boolean = false,
-            sisterHosts: Set<String> = emptySet(),
+            fields: LoginFields<*>,
+            askedAgain: Boolean,
         ): FillPlan {
-            val domain = (target as? RequestTarget.Web)?.host
-            val pkg = (target as? RequestTarget.App)?.packageName
-            val fillable = records.filter { canAnswer(it, needsCode) }
-            val ranked = EntryMatcher.rank(fillable, domain, pkg, appLabel)
-            val sisters = fillable.filter { it !in ranked && onSisterHost(it, sisterHosts) }
-            if (sisters.isEmpty()) EntryMatcher.confirmed(fillable, domain, pkg)?.let { return Fill(it) }
-            val (last, rest) = (ranked + sisters).partition { it.id == lastUsedId }
-            return Choose(last + rest)
+            val ranked = matcher.rank(records.filter { canAnswer(it, fields) }, target)
+            val only = ranked.singleOrNull()
+            if (only != null && !askedAgain && isProven(only.second)) return Fill(only.first)
+            val (last, rest) = ranked.partition { it.first.id == lastUsedId }
+            return Choose((last + rest).map { it.first })
         }
 
-        private fun onSisterHost(record: VaultRecord, sisterHosts: Set<String>): Boolean {
-            val host = EntryMatcher.normalizeHost(record.url)
-            return host.isNotEmpty() && sisterHosts.any { host == it || host.endsWith(".$it") }
+        /** A card or address form is tied to no site: the only card or identity fills, several are listed. */
+        fun section(records: List<VaultRecord>, kind: FormKind): FillPlan {
+            val candidates = records.filter { canAnswer(it, kind) }.sortedBy { it.title.lowercase() }
+            return candidates.singleOrNull()?.let(::Fill) ?: Choose(candidates)
+        }
+
+        fun canAnswer(record: VaultRecord, kind: FormKind): Boolean = when (kind) {
+            FormKind.CARD -> record.card != null
+            FormKind.ADDRESS -> record.identity != null
+            FormKind.LOGIN -> error("A login is answered field by field")
         }
 
         /**
-         * Whether [record] has a value for the page. A page that only asks
-         * for a code can only be answered by an entry with a secret.
+         * Whether [match] may fill without a tap on the entry. A package
+         * name alone does not prove which app is asking: any developer can
+         * reuse one, and the entry does not record the signing certificate.
+         * The first pick does, and from then on the match is [Match.LINKED].
          */
-        fun canAnswer(record: VaultRecord, needsCode: Boolean): Boolean =
-            if (needsCode) record.totp != null else record.username.isNotEmpty() || record.password.isNotEmpty()
+        private fun isProven(match: Match) = match != Match.SAME_APP
 
-        /** Whether [record] has any signal for the target; a pick without one is not kept as last used. */
-        fun matches(record: VaultRecord, target: RequestTarget, appLabel: String?): Boolean {
-            val domain = (target as? RequestTarget.Web)?.host
-            val pkg = (target as? RequestTarget.App)?.packageName
-            return EntryMatcher.score(record, domain, pkg, appLabel) > 0
-        }
+        /** Whether [record] has a value for at least one field of the step; a passkey entry has none. */
+        fun canAnswer(record: VaultRecord, fields: LoginFields<*>): Boolean = !record.hasPasskey && (
+            (fields.usernames.isNotEmpty() && record.username.isNotEmpty()) ||
+                (fields.passwords.isNotEmpty() && record.password.isNotEmpty()) ||
+                (fields.codes.isNotEmpty() && record.totp != null)
+            )
     }
 }

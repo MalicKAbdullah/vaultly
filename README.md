@@ -57,10 +57,12 @@ Vaultly registers as an Android **Autofill Service** (Android 8 / API 26+). A lo
 shows a **Vaultly** chip, in the keyboard's suggestion strip on Android 11+ and in the
 dropdown elsewhere. With biometric unlock on, tapping it opens a small sheet over the
 page with the fingerprint prompt; the vault is decrypted natively, without starting the
-app, and the login fills. One saved account for the exact site fills straight away;
-several accounts, or a site Vaultly is not sure of, show a short list once and
-remember the choice. Without biometric unlock the chip continues in the full app, where
-you unlock with the master password and pick the entry.
+app, and the login fills. One saved account that belongs to the site fills straight away;
+several show a short list, last used first. With none, the sheet says so and lets you
+search. Without biometric unlock the chip continues in the full app, where you unlock with
+the master password; the same rules apply.
+
+[What Vaultly shows, and when](docs/autofill-behaviour.md) lists every situation.
 
 - **Pick once per sign-in.** After the first page of a sign-in, the chosen account is kept
   in memory for two minutes, for that site or app only (plus a bundled table of
@@ -69,7 +71,7 @@ you unlock with the master password and pick the entry.
   two minutes, when the last step is filled, on the in-app inactivity lock, or from the
   entry's **End** button. The *Sign in* button on an entry starts the same thing from the
   app. Switch it off in Settings.
-- **2FA codes.** Code fields (`one-time-code`, `otp`, a row of one-digit boxes) are filled
+- **2FA codes.** Fields declared as a one-time code (one, or a row of one-digit boxes) are filled
   with the entry's current code at the tap. An optional setting copies the code after a
   password fill and clears it after 30 seconds (off by default).
 - **Save and update.** After you submit a login, the system asks to save it; Vaultly then
@@ -77,15 +79,22 @@ you unlock with the master password and pick the entry.
   The same screen answers Credential Manager's password save on Android 14+. **Vault
   Health** has a *Change password* button that opens the site's change-password page and
   sends the new password to the right entry.
-- **Cards and addresses.** A form that names a card number, or two or more address fields,
+- **Cards and addresses.** A form that declares card or address fields
   gets the same chip; it asks for the fingerprint every time. Dropdown (`<select>`)
   fields are left for you to choose.
 - **Which site is it?** A web domain is believed only from a browser whose package and
   signing certificate are on the bundled privileged-browser list; any other app that
-  claims a domain is treated as an app. A fill goes without asking only for an exact host
-  match or an entry you chose for that site before.
-- Fields are found by autofill hints, HTML `autocomplete`, input type, and whole-word
-  matches on names, never by substring, so a `shipping_address` field is not a PIN.
+  claims a domain is treated as an app.
+- **Which entries belong to it?** Those saved for the same registrable domain (by the
+  bundled Public Suffix List), for the app itself, or for a website Android verified as
+  the app's own, and those you chose there before. Titles and package names that merely
+  look alike are never enough.
+- Fields are found only by what the page or app declares: autofill hints, HTML
+  `autocomplete` and `type`, and the Android input type. Search boxes and contact forms get
+  no chip.
+- **Chrome** has a switch of its own: until *Autofill using another service* is on in
+  Chrome's settings, Chrome never asks Vaultly and suggests addresses typed before.
+  Vaultly's Settings screen tells you when that is the case and opens the right screen.
 
 | Source | Autofill support |
 | :-- | :-- |
@@ -98,8 +107,8 @@ you unlock with the master password and pick the entry.
 > AuthenticationServices framework) rather than the Android Autofill Service, so it is
 > tracked as future work. Everything else in Vaultly runs on iOS.
 >
-> **Limits.** Saving needs Android 9+. Chrome must be set to *Autofill using another
-> service* for Vaultly to fill and save in it. Accessibility-service tricks are not used.
+> **Limits.** Saving needs Android 9+. Matching an app to its website needs Android 12+.
+> Accessibility-service tricks are not used.
 
 ## 🔑 Passkeys (Android 14+)
 
@@ -170,6 +179,8 @@ guarantee every copy of a string is wiped.
 - **Offline-first.** The network is used only for the optional update check (GitHub builds only); when an Android *app* (not a website) asks for a passkey, to download that site's public Digital Asset Links file; and, when you sync, for the encrypted link between your own paired devices on your Wi-Fi.
 - **Unlocked by you.** Your data key is derived from your master password with **Argon2id** (brute-force-resistant), held only in memory while unlocked and wiped on lock.
 - **Encrypted at rest.** The vault is stored as a single file encrypted with **AES-256-GCM**.
+- **No automatic copies.** Android's own app backup and device transfer are off for
+  Vaultly: the vault leaves the phone only in a backup you make.
 - **Your backups, your key.** Backups are encrypted with a separate passphrase — a backup file alone is useless to anyone else.
 - **No accounts, no telemetry, no ads.**
 

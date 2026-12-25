@@ -20,6 +20,12 @@ class SessionData(
     val scope: SessionScope,
     internal val expiresAt: Long,
 ) {
+    /** Whether the account has a value for at least one of [fields]. */
+    fun canAnswer(fields: LoginFields<*>): Boolean =
+        (fields.usernames.isNotEmpty() && username.isNotEmpty()) ||
+            (fields.passwords.isNotEmpty() && password.isNotEmpty()) ||
+            (fields.codes.isNotEmpty() && totp != null)
+
     internal fun zero() {
         username.fill('\u0000')
         password.fill('\u0000')

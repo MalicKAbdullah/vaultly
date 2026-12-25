@@ -5,6 +5,21 @@ import 'package:vaultkey/src/features/vault/models/vault_entry.dart';
 
 import 'fakes/fakes.dart';
 
+CaptureDecision decide(
+  List<VaultEntry> entries,
+  CapturedLogin login, {
+  List<VaultEntry>? belongingHere,
+  Set<String> onlyChosenHere = const {},
+}) =>
+    LoginCapture.decide(
+      login,
+      entries: entries,
+      belongingHere: [
+        for (final e in belongingHere ?? entries)
+          (entry: e, savedHere: !onlyChosenHere.contains(e.id)),
+      ],
+    );
+
 void main() {
   final github = makeEntry(
     id: 'gh',
@@ -28,7 +43,7 @@ void main() {
   );
 
   test('the same login is already saved', () {
-    final d = LoginCapture.decide(
+    final d = decide(
         [github],
         const CapturedLogin(
           sourceName: 'github.com',
@@ -40,12 +55,12 @@ void main() {
   });
 
   test('the same account with a new password is an update', () {
-    final d = LoginCapture.decide([github, work], web);
+    final d = decide([github, work], web);
     expect((d as UpdatePassword).entry.id, 'gh');
   });
 
   test('another account on the same site is saved as new', () {
-    final d = LoginCapture.decide(
+    final d = decide(
       [github],
       const CapturedLogin(
           sourceName: 'github.com',
@@ -59,7 +74,7 @@ void main() {
   });
 
   test('a password-only step belongs to the only entry there is', () {
-    final d = LoginCapture.decide(
+    final d = decide(
       [github],
       const CapturedLogin(
           sourceName: 'github.com',
@@ -68,7 +83,7 @@ void main() {
           host: 'github.com'),
     );
     expect((d as UpdatePassword).entry.id, 'gh');
-    final two = LoginCapture.decide(
+    final two = decide(
       [github, work],
       const CapturedLogin(
           sourceName: 'github.com',
@@ -79,12 +94,56 @@ void main() {
     expect(two, isA<SaveNew>());
   });
 
-  test('a title-only match is not the same site', () {
-    final d = LoginCapture.decide(
+  test('an entry that does not belong here is never updated', () {
+    final d = decide(
       [makeEntry(id: 'x', title: 'github fan club', username: 'ada', url: '')],
       web,
+      belongingHere: const [],
     );
     expect(d, isA<SaveNew>());
+  });
+
+  test('an entry the user only chose here is never updated', () {
+    expect(decide([github], web, onlyChosenHere: {'gh'}), isA<SaveNew>());
+    // The page did not show the account.
+    const passwordOnly = CapturedLogin(
+      sourceName: 'github.com',
+      username: '',
+      password: 'new',
+      host: 'github.com',
+    );
+    expect(
+      decide([github], passwordOnly, onlyChosenHere: {'gh'}),
+      isA<SaveNew>(),
+    );
+  });
+
+  test('an entry chosen here that holds this very login is not saved twice',
+      () {
+    const same = CapturedLogin(
+      sourceName: 'github.com',
+      username: 'ada',
+      password: 'old',
+      host: 'github.com',
+    );
+    expect(
+      decide([github], same, onlyChosenHere: {'gh'}),
+      isA<AlreadySaved>(),
+    );
+  });
+
+  test('a login from an unencrypted page is saved for that page', () {
+    final d = decide(
+      const [],
+      const CapturedLogin(
+        sourceName: 'router.test',
+        username: 'u',
+        password: 'p',
+        host: 'router.test',
+        cleartext: true,
+      ),
+    );
+    expect((d as SaveNew).url, 'http://router.test');
   });
 
   test('passkeys and non-logins are never updated', () {
@@ -94,11 +153,11 @@ void main() {
       url: 'github.com',
       category: EntryCategory.note,
     );
-    expect(LoginCapture.decide([note], web), isA<SaveNew>());
+    expect(decide([note], web), isA<SaveNew>());
   });
 
   test('a fix sends a password-only change to the entry being fixed', () {
-    final d = LoginCapture.decide(
+    final d = decide(
       [github, work],
       const CapturedLogin(
         sourceName: 'github.com',
@@ -112,7 +171,7 @@ void main() {
   });
 
   test('a fix never takes a login that names another account', () {
-    final d = LoginCapture.decide(
+    final d = decide(
       [github, work],
       CapturedLogin(
         sourceName: 'github.com',
@@ -126,7 +185,7 @@ void main() {
   });
 
   test('an app is saved under the name the app shows', () {
-    final d = LoginCapture.decide(
+    final d = decide(
       const [],
       const CapturedLogin(
         sourceName: 'ShopFast',
@@ -139,7 +198,7 @@ void main() {
     expect(d.url, 'androidapp://com.example.shopfast');
   });
 
-  test('an app login updates the entry saved for that app', () {
+  test('the best match for the account is the one updated', () {
     final saved = makeEntry(
       id: 'app',
       username: 'u',
@@ -147,7 +206,7 @@ void main() {
       url: 'androidapp://com.example.shopfast',
     );
     final site = makeEntry(id: 'site', username: 'u', url: 'shopfast.com');
-    final d = LoginCapture.decide(
+    final d = decide(
       [site, saved],
       const CapturedLogin(
         sourceName: 'ShopFast',
@@ -155,6 +214,7 @@ void main() {
         password: 'new',
         package: 'com.example.shopfast',
       ),
+      belongingHere: [saved, site],
     );
     expect((d as UpdatePassword).entry.id, 'app');
   });
