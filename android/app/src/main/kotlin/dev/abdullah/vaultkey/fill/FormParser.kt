@@ -7,8 +7,8 @@ import kotlin.math.abs
 class ParsedForm<N>(
     /** The group the user is in; nothing from another group belongs in the same answer. */
     val kind: FormKind,
-    /** The host the group's own fields report. */
-    val webDomain: String?,
+    /** The page the group's own fields are part of; null for an app's own views. */
+    val page: WebPage?,
     /** Where a saved login goes. Empty on a sign-up, which only has something to save. */
     val login: LoginFields<N>,
     /** Every password field the user can see, in page order. */
@@ -85,7 +85,7 @@ object FormParser {
         /** Chrome's crowd-sourced types for the field; empty when it has none. */
         val crowdTypes: Set<String>,
         val shown: Boolean,
-        val domain: String?,
+        val page: WebPage?,
     ) {
         /** Marked new by its author, unless Chrome's users sign in with it. */
         val isNewPassword: Boolean
@@ -102,26 +102,27 @@ object FormParser {
      */
     fun <N : FieldNode<N>> parse(roots: List<N>, explicit: Boolean = false, isFocused: (N) -> Boolean): ParsedForm<N>? {
         val all = ArrayList<Field<N>>()
-        var pageDomain: String? = null
 
-        fun visit(node: N, parent: N?, ancestorsShown: Boolean) {
+        fun visit(node: N, parent: N?, ancestorsShown: Boolean, ancestorPage: WebPage?) {
             val attributes = node.inputAttributes
             val shown = ancestorsShown && node.isVisible && attributes["visibility"] != INVISIBLE
-            val domain = node.webDomain?.takeIf { it.isNotBlank() }?.let(::normalizeDomain)
-            if (pageDomain == null) pageDomain = domain
+            val page = node.webDomain?.takeIf { it.isNotBlank() }
+                ?.let { WebPage(normalizeDomain(it), node.webScheme.equals("http", ignoreCase = true)) }
+                ?: ancestorPage
             if (node.isTextField) {
                 val tokens = PaymentAndAddress.tokens(node.autofillHints, attributes)
                 val crowd = attributes[CROWD_TYPE]?.takeIf { it != NO_CROWD_DATA }?.let(PaymentAndAddress::names).orEmpty()
-                all.add(Field(node, parent, all.size, classify(tokens, attributes, node.inputType), tokens, crowd, shown, domain))
+                all.add(Field(node, parent, all.size, classify(tokens, attributes, node.inputType), tokens, crowd, shown, page))
             }
-            node.children.forEach { visit(it, node, shown) }
+            node.children.forEach { visit(it, node, shown, page) }
         }
-        roots.forEach { visit(it, parent = null, ancestorsShown = true) }
+        roots.forEach { visit(it, parent = null, ancestorsShown = true, ancestorPage = null) }
 
         val focused = all.firstOrNull { isFocused(it.node) }
-        // An embedded frame is another site: what it asks for is answered on its own.
-        val domain = focused?.domain ?: all.firstOrNull { it.kind != null }?.domain ?: pageDomain
-        val fields = all.filter { it.domain == null || it.domain == domain }
+        // Each page is answered on its own: an embedded frame is another site,
+        // and an app's own views are not part of a page it shows.
+        val page = (focused ?: all.firstOrNull { it.kind != null })?.page
+        val fields = all.filter { it.page == page }
 
         // A hidden password input (Google's email page has one) is never
         // where the user types: counting it would make an email step look
@@ -166,7 +167,7 @@ object FormParser {
             }
         }
         return ParsedForm(
-            kind, domain, login, passwords.map { it.node }, newPasswords.map { it.node }, accounts.map { it.node },
+            kind, page, login, passwords.map { it.node }, newPasswords.map { it.node }, accounts.map { it.node },
             visibleAccount?.node,
             card.mapValues { it.value.node }, address.mapValues { it.value.node },
         )
@@ -210,12 +211,16 @@ object FormParser {
         return fields.filter { it.kind == null && it.shown && it.tokens.isEmpty() && it.parent == container }.singleOrNull()
     }
 
-    /** `getWebDomain()` is documented as a bare host; scheme, port and path are stripped all the same. */
+    /**
+     * `getWebDomain()` is documented as a bare host; scheme, port and path are stripped
+     * all the same. The colons of a bracketed IPv6 address are part of the host.
+     */
     private fun normalizeDomain(raw: String): String {
         var value = raw.trim().lowercase()
         val scheme = value.indexOf("://")
         if (scheme >= 0) value = value.substring(scheme + 3)
-        value = value.substringBefore('/').substringBefore(':')
+        value = value.substringBefore('/')
+        value = if (value.startsWith('[')) value.substringBefore(']') + ']' else value.substringBefore(':')
         return value.removePrefix("www.")
     }
 

@@ -109,16 +109,49 @@ class FormParserTest {
         val roots = page(listOf("mail" to email, "pw" to password)) +
             page(listOf("framePw" to password), domain = "ads.test")
         val form = roots.focusedOn("mail")!!
-        assertEquals("shop.test", form.webDomain)
+        assertEquals("shop.test", form.page?.host)
         assertEquals(listOf("mail", "pw"), form.login.all.map { it.label })
-        assertEquals("ads.test", roots.focusedOn("framePw")!!.webDomain)
+        assertEquals("ads.test", roots.focusedOn("framePw")!!.page?.host)
+    }
+
+    @Test
+    fun `an app's own login is not part of a page it also shows`() {
+        val native = JsonFieldNode(
+            org.json.JSONObject(
+                """{"children":[{"domain":"ads.test"},
+                {"id":"mail","text":true,"hints":["username"]},{"id":"pw","text":true,"hints":["password"]}]}""",
+            ),
+        )
+        val form = listOf(native).focusedOn("pw")!!
+        assertNull(form.page)
+        assertEquals(listOf("mail", "pw"), form.login.all.map { it.label })
+    }
+
+    @Test
+    fun `a field takes the page of the view it is in`() {
+        fun form(domain: String, scheme: String) = listOf(
+            JsonFieldNode(
+                org.json.JSONObject(
+                    """{"domain":"$domain","scheme":"$scheme","children":[{"id":"pw","text":true,"hints":["password"]}]}""",
+                ),
+            ),
+        ).focusedOn("pw")!!.page
+        assertEquals(WebPage("shop.test", cleartext = true), form("www.shop.test:8080", "http"))
+        assertEquals(WebPage("shop.test", cleartext = false), form("shop.test", "https"))
+    }
+
+    @Test
+    fun `IPv6 hosts stay whole`() {
+        fun host(domain: String) = page(listOf("pw" to password), domain = domain).focusedOn("pw")!!.page!!.host
+        assertEquals("[fe80::1]", host("[fe80::1]"))
+        assertEquals("[fe80::2]", host("https://[FE80::2]:8443/login"))
     }
 
     @Test
     fun `Google email page`() {
         val form = parse("google_email")
         assertEquals(listOf("identifier"), form.usernameLabels())
-        assertEquals("accounts.google.com", form.webDomain)
+        assertEquals("accounts.google.com", form.page?.host)
     }
 
     @Test
@@ -159,7 +192,7 @@ class FormParserTest {
         assertEquals(listOf("loginfmt"), parse("microsoft_email").usernameLabels())
         val password = parse("microsoft_password")
         assertEquals(listOf("passwd"), password.passwordLabels())
-        assertEquals("login.live.com", password.webDomain)
+        assertEquals("login.live.com", password.page?.host)
     }
 
     @Test
@@ -174,7 +207,7 @@ class FormParserTest {
         val form = parse("amazon_signin")
         assertEquals(listOf("email"), form.usernameLabels())
         assertEquals(listOf("password"), form.passwordLabels())
-        assertEquals("amazon.com", form.webDomain)
+        assertEquals("amazon.com", form.page?.host)
     }
 
     @Test
@@ -201,12 +234,12 @@ class FormParserTest {
         val form = parse("native_app_login")
         assertEquals(listOf("email"), form.usernameLabels())
         assertEquals(listOf("password"), form.passwordLabels())
-        assertNull(form.webDomain)
+        assertNull(form.page?.host)
     }
 
     @Test
     fun `a WebView's domain is reported as parsed, trust is decided elsewhere`() {
-        assertEquals("accounts.google.com", parse("webview_claiming_domain").webDomain)
+        assertEquals("accounts.google.com", parse("webview_claiming_domain").page?.host)
     }
 
     @Test

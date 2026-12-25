@@ -16,16 +16,14 @@ class RememberedChoicesTest {
     private val google = RequestTarget.Web("accounts.google.com", "com.android.chrome")
 
     @Test
-    fun `picks stored by 1_11_0 are deleted, not read`() {
-        // The 1.11.0 store: same key scheme, a file of its own.
-        context.getSharedPreferences("vaultly_remembered_choices", Context.MODE_PRIVATE).edit()
-            .putString(RememberedChoices.hash(google), "alice").commit()
-        val legacy = File(context.applicationInfo.dataDir, "shared_prefs/vaultly_remembered_choices.xml")
+    fun `a stored pick that was not made as a link is not one`() {
+        for (name in listOf("vaultly_remembered_choices", "vaultly_last_used")) {
+            context.getSharedPreferences(name, Context.MODE_PRIVATE).edit()
+                .putString(RememberedChoices.hash(google), "alice").commit()
 
-        val choices = RememberedChoices(context)
-
-        assertTrue(choices.of(google).isEmpty())
-        assertFalse(legacy.exists())
+            assertTrue(RememberedChoices(context).of(google).isEmpty())
+            assertFalse(File(context.applicationInfo.dataDir, "shared_prefs/$name.xml").exists())
+        }
     }
 
     @Test
@@ -47,10 +45,20 @@ class RememberedChoicesTest {
     }
 
     @Test
-    fun `the single id 1_12_0 stored is still read`() {
-        context.getSharedPreferences("vaultly_last_used", Context.MODE_PRIVATE).edit()
-            .putString(RememberedChoices.hash(google), "alice").commit()
-        assertEquals(listOf("alice"), RememberedChoices(context).of(google))
+    fun `a choice holds for the page an app shows, not for its other pages`() {
+        val choices = RememberedChoices(context)
+        val browser = RequestTarget.App("com.example.browser", "AA", WebPage("shop.test", cleartext = false))
+        choices.put(browser, "a")
+        assertEquals(listOf("a"), choices.of(browser))
+        assertTrue(choices.of(browser.copy(claimedPage = WebPage("other.test", cleartext = false))).isEmpty())
+        assertTrue(choices.of(browser.copy(claimedPage = null)).isEmpty())
+    }
+
+    @Test
+    fun `a choice on an encrypted page does not hold on the unencrypted one`() {
+        val choices = RememberedChoices(context)
+        choices.put(google, "a")
+        assertTrue(choices.of(google.copy(cleartext = true)).isEmpty())
     }
 
     @Test

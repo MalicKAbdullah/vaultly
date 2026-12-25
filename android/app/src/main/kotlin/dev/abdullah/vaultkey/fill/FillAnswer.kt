@@ -30,6 +30,9 @@ object FillAnswer {
         val wait = if (fields.codes.isNotEmpty() && totp != null) Totp.waitBeforeUse(totp, System.currentTimeMillis()) else 0L
         activity.window.decorView.postDelayed({
             val settings = FillSettings(activity)
+            // One account is ready at a time: this pick ends the one before it,
+            // whether or not it needs to stay ready itself.
+            FillSession.wipe()
             val filled = FillValues.of(record.username, record.password, totp, fields, System.currentTimeMillis())
             if (belongsHere && !filled.lastStep && settings.sessionEnabled) {
                 FillSession.arm(

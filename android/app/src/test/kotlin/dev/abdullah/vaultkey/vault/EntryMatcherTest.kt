@@ -94,4 +94,41 @@ class EntryMatcherTest {
             matcher.rank(entries, web("accounts.google.com")).map { it.first.id },
         )
     }
+
+    @Test
+    fun `an app's login is not for a foreign page inside the app`() {
+        val entry = "androidapp://com.example.shop"
+        val shop = app("com.example.shop", hosts = setOf("shop.test"))
+        assertEquals(Match.SAME_APP, match(entry, shop))
+        assertEquals(Match.SAME_APP, match(entry, shop.copy(claimedHost = "login.shop.test")))
+        assertNull(match(entry, shop.copy(claimedHost = "evil.test")))
+        assertNull(match("shop.test", shop.copy(claimedHost = "evil.test")))
+    }
+
+    @Test
+    fun `a page an app claims never adds an entry`() {
+        assertNull(match("google.com", app("com.example.shop").copy(claimedHost = "google.com")))
+    }
+
+    @Test
+    fun `an unencrypted page gets only what is saved for it or chosen there`() {
+        val page = web("shop.test").copy(cleartext = true)
+        assertNull(match("https://shop.test", page))
+        assertNull(match("shop.test", page))
+        assertEquals(Match.SAME_HOST, match("http://shop.test", page))
+        assertEquals(Match.SAME_HOST, match("http://shop.test", web("shop.test")))
+        assertEquals(Match.LINKED, match("https://shop.test", page.copy(linkedIds = setOf("x"))))
+        val shown = app("com.example.shop", hosts = setOf("shop.test")).copy(claimedHost = "shop.test", cleartext = true)
+        assertNull(match("https://shop.test", shown))
+        assertNull(match("androidapp://com.example.shop", shown))
+    }
+
+    @Test
+    fun `a choice does not make an entry the place's own`() {
+        val chosen = web("shop.test", linked = setOf("x"))
+        assertNull(matcher.matchAddress(record("x", "other.org"), chosen))
+        // The choice outranks this address, and leaves it true.
+        assertEquals(Match.LINKED, match("mail.shop.test", chosen))
+        assertEquals(Match.SAME_SITE, matcher.matchAddress(record("x", "mail.shop.test"), chosen))
+    }
 }

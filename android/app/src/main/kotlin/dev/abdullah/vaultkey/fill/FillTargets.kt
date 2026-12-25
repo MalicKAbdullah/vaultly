@@ -9,9 +9,12 @@ object FillTargets {
     fun facts(context: Context, target: RequestTarget): MatchTarget {
         val chosen = RememberedChoices(context).of(target).toSet()
         return when (target) {
-            is RequestTarget.Web -> MatchTarget(target.host, null, linkedIds = chosen)
+            is RequestTarget.Web -> MatchTarget(target.host, null, linkedIds = chosen, cleartext = target.cleartext)
             is RequestTarget.App ->
-                MatchTarget(null, target.packageName, AppSites.verified(context, target.packageName), chosen)
+                MatchTarget(
+                    null, target.packageName, AppSites.verified(context, target.packageName), chosen,
+                    claimedHost = target.claimedPage?.host, cleartext = target.cleartext,
+                )
         }
     }
 }

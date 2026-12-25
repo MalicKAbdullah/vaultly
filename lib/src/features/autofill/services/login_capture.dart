@@ -1,4 +1,5 @@
 import 'package:vaultkey/src/core/interfaces/autofill_bridge.dart';
+import 'package:vaultkey/src/core/interfaces/entry_matching.dart';
 import 'package:vaultkey/src/features/vault/models/vault_entry.dart';
 
 /// What to do with a login the user just submitted elsewhere.
@@ -34,10 +35,13 @@ abstract final class LoginCapture {
   /// (the "Change password" button), so the new password goes to exactly
   /// that entry even when other accounts share the site. A login that names
   /// another account is that account's, fix or not.
+  ///
+  /// Only an entry saved for the place is updated. One the user merely
+  /// chose there holds the login of another site.
   static CaptureDecision decide(
     CapturedLogin login, {
     required List<VaultEntry> entries,
-    required List<VaultEntry> belongingHere,
+    required List<PlacedEntry> belongingHere,
   }) {
     final fixEntryId = login.fixEntryId;
     if (fixEntryId != null) {
@@ -49,18 +53,22 @@ abstract final class LoginCapture {
     }
     final candidates = [
       for (final e in belongingHere)
-        if (e.category == EntryCategory.login && e.passkey == null) e,
+        if (e.entry.category == EntryCategory.login && e.entry.passkey == null)
+          e,
     ];
     final username = login.username.trim().toLowerCase();
-    for (final e in candidates) {
-      if (e.username.trim().toLowerCase() == username) {
-        return _compare(e, login.password);
-      }
-    }
+    final accounts = [
+      for (final e in candidates)
+        if (e.entry.username.trim().toLowerCase() == username) e,
+    ];
     // A page that never showed us the account (a password-only step) can
     // only belong to the one entry there is.
-    if (username.isEmpty && candidates.length == 1) {
-      return _compare(candidates.single, login.password);
+    final same = accounts.isEmpty && username.isEmpty && candidates.length == 1
+        ? candidates
+        : accounts;
+    for (final e in same) {
+      if (e.savedHere) return _compare(e.entry, login.password);
+      if (e.entry.password == login.password) return AlreadySaved(e.entry);
     }
     return SaveNew(title: login.sourceName, url: _savedFor(login));
   }
@@ -72,13 +80,14 @@ abstract final class LoginCapture {
 
   static const String _appScheme = 'androidapp://';
 
-  /// What a new entry is saved for: the page's host, or the app as
+  /// What a new entry is saved for: the page's host (with its scheme when
+  /// that is `http`, where an `https` entry is not offered), or the app as
   /// `androidapp://<package>`, so it is found there next time.
   static String _savedFor(CapturedLogin login) => switch ((
         login.host,
         login.package,
       )) {
-        (final String host, _) => host,
+        (final String host, _) => login.cleartext ? 'http://$host' : host,
         (null, final String package) => '$_appScheme$package',
         (null, null) =>
           throw StateError('A captured login names a site or an app'),

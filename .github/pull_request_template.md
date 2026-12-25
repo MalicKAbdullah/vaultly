@@ -4,6 +4,6 @@
 ## Checklist
 - [ ] `dart analyze` passes with zero issues
 - [ ] `flutter test` passes
-- [ ] Stays **offline-only** — no network calls, analytics, or telemetry
+- [ ] No analytics or telemetry, and no new network use
 - [ ] Existing user data still loads (backward-compatible)
 - [ ] Verified in both light and dark themes (if UI)

@@ -39,7 +39,7 @@ class _AutofillPickerScreenState extends ConsumerState<AutofillPickerScreen> {
   Future<void> _pick(
     VaultEntry entry,
     AutofillPlan plan,
-    String targetLabel,
+    AutofillFillRequest request,
   ) async {
     if (plan.ranked.contains(entry.id)) {
       return _fill(entry, belongsHere: true);
@@ -50,7 +50,8 @@ class _AutofillPickerScreenState extends ConsumerState<AutofillPickerScreen> {
         title: Text('Use ${entry.title} here?'),
         content: Text(
           '${entry.url.isEmpty ? 'It does not say which site it is for.' : 'It is saved for ${entry.url}.'}'
-          ' Fill it only if you trust $targetLabel.',
+          ' Fill it only if you trust ${request.targetLabel}.'
+          '${request.cleartext ? ' This page is not encrypted: others on the network could read what you fill.' : ''}',
         ),
         actions: [
           TextButton(
@@ -208,8 +209,7 @@ class _AutofillPickerScreenState extends ConsumerState<AutofillPickerScreen> {
                               if (entry.url.isNotEmpty) entry.url,
                             ].join(' · '),
                             showChevron: true,
-                            onTap: () =>
-                                _pick(entry, plan, request.targetLabel),
+                            onTap: () => _pick(entry, plan, request),
                           ),
                       ],
                     ),

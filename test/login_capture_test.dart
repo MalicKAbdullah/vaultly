@@ -9,11 +9,15 @@ CaptureDecision decide(
   List<VaultEntry> entries,
   CapturedLogin login, {
   List<VaultEntry>? belongingHere,
+  Set<String> onlyChosenHere = const {},
 }) =>
     LoginCapture.decide(
       login,
       entries: entries,
-      belongingHere: belongingHere ?? entries,
+      belongingHere: [
+        for (final e in belongingHere ?? entries)
+          (entry: e, savedHere: !onlyChosenHere.contains(e.id)),
+      ],
     );
 
 void main() {
@@ -97,6 +101,49 @@ void main() {
       belongingHere: const [],
     );
     expect(d, isA<SaveNew>());
+  });
+
+  test('an entry the user only chose here is never updated', () {
+    expect(decide([github], web, onlyChosenHere: {'gh'}), isA<SaveNew>());
+    // The page did not show the account.
+    const passwordOnly = CapturedLogin(
+      sourceName: 'github.com',
+      username: '',
+      password: 'new',
+      host: 'github.com',
+    );
+    expect(
+      decide([github], passwordOnly, onlyChosenHere: {'gh'}),
+      isA<SaveNew>(),
+    );
+  });
+
+  test('an entry chosen here that holds this very login is not saved twice',
+      () {
+    const same = CapturedLogin(
+      sourceName: 'github.com',
+      username: 'ada',
+      password: 'old',
+      host: 'github.com',
+    );
+    expect(
+      decide([github], same, onlyChosenHere: {'gh'}),
+      isA<AlreadySaved>(),
+    );
+  });
+
+  test('a login from an unencrypted page is saved for that page', () {
+    final d = decide(
+      const [],
+      const CapturedLogin(
+        sourceName: 'router.test',
+        username: 'u',
+        password: 'p',
+        host: 'router.test',
+        cleartext: true,
+      ),
+    );
+    expect((d as SaveNew).url, 'http://router.test');
   });
 
   test('passkeys and non-logins are never updated', () {

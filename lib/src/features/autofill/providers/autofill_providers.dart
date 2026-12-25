@@ -43,7 +43,7 @@ final autofillPlanProvider = FutureProvider.autoDispose<AutofillPlan>(
 
 /// The entries that belong to a website or app, best first.
 final entriesForPlaceProvider =
-    FutureProvider.autoDispose.family<List<VaultEntry>, LoginPlace>(
+    FutureProvider.autoDispose.family<List<PlacedEntry>, LoginPlace>(
   (ref, place) async => ref
       .watch(entryMatchingProvider)
       .rank(await ref.watch(vaultEntriesProvider.future), place),

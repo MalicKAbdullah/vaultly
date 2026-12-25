@@ -48,14 +48,15 @@ A lone email field carries no sign of what it is for, so a newsletter box and th
 |---|---|
 | Page in a browser on the trusted list | The host the browser reports. The list pins package name and signing certificate |
 | Native app | Package name and signing certificate, plus the websites Android verified for it |
-| WebView inside an app | The app. The domain a WebView claims is not trusted |
+| WebView inside an app, or a browser not on the trusted list | The app, narrowed by the page it says it shows. That page proves nothing, so it never adds an entry; it only rules out logins saved for other sites. The app's own login is offered on its own screens and on pages of the websites Android verified for it. A choice made there holds for that page only |
+| Page loaded over `http` | As above, marked as not encrypted. A login saved for `https`, or without a scheme, does not belong here; the sheet names the page as `http://…` and fills one only after "Always use here" or "Use once" |
 
 ## Which entries belong
 
 In this order, and for no other reason:
 
 1. Saved for exactly this host.
-2. Chosen here by the user before.
+2. Chosen here by the user before. A choice is kept for the exact page or app, `http` and `https` apart.
 3. Saved for this app (`androidapp://…`). The first time it is listed, not filled: a package name alone does not prove which app is asking.
 4. Saved for another host of the same registrable domain, by the [Public Suffix List](https://publicsuffix.org/) (`google.com` on `accounts.google.com`; not `ann.github.io` on `bob.github.io`).
 5. Saved for a website that Android itself verified as this app's own through Digital Asset Links (Android 12 and later). Vaultly reads Android's record and needs no network.
@@ -75,6 +76,12 @@ Chrome ignores the phone's autofill setting until the user picks *Settings → A
 
 A browser says when a form was submitted, so Vaultly offers to save then. Leaving a half-typed page is not a submit. An app that replaces its login screen inside one activity sends no such signal, so there the fields disappearing counts.
 
+A submitted password updates an entry only when that entry is saved for this place. An entry that is here only because the user chose it holds another site's login, so the submitted one is offered as a new entry.
+
+## Who may ask
+
+Requests reach Vaultly only from Android, through screens no other app can start (`FillUnlockActivity`, `FillSessionActivity`, `AutofillRequestActivity`, `CredentialProviderActivity`). `MainActivity`, the one any app can start, reads nothing from its intent and returns nothing.
+
 ## Interruptions
 
 | Event | Result |
@@ -82,7 +89,7 @@ A browser says when a form was submitted, so Vaultly offers to save then. Leavin
 | Rotation with the sheet open | The sheet and its list stay |
 | Screen locked during the fingerprint prompt | The sheet says Vaultly is still locked and offers the fingerprint again, the master password, or close |
 | Vaultly's process killed | The chip still opens the sheet; "Continue as" is gone |
-| Screen off, two minutes, or the last step filled | "Continue as" ends |
+| Screen off, two minutes, the last step filled, or another account picked | "Continue as" ends |
 | A chip from an earlier screen | It answers the screen it was made for |
 
 ## Sources

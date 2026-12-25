@@ -45,7 +45,7 @@ import java.util.concurrent.Executors
  *
  * On a fill request we parse what the focused field belongs to and answer
  * with chips that hold no values: tapping "Vaultly" opens
- * [FillUnlockActivity] (or [MainActivity] without a fingerprint key), which
+ * [FillUnlockActivity] (or [AutofillRequestActivity] without a fingerprint key), which
  * unlocks, settles on an entry and returns the values as the
  * authentication result. A field Vaultly has nothing for gets no answer.
  *
@@ -117,7 +117,7 @@ class VaultlyAutofillService : AutofillService() {
         val target = RequestTarget.resolve(
             packageName = clientPackage,
             signers = AppSigners.of(this, clientPackage),
-            webDomain = parsed.webDomain,
+            page = parsed.page,
             allowlist = BrowserAllowlist.get(this),
         )
         return if (parsed.kind == FormKind.LOGIN) {
@@ -170,7 +170,7 @@ class VaultlyAutofillService : AutofillService() {
      * the master password.
      */
     private fun unlockActivity(): Class<out Activity> =
-        if (VaultKeyWrap(this).hasWrappedKey()) FillUnlockActivity::class.java else MainActivity::class.java
+        if (VaultKeyWrap(this).hasWrappedKey()) FillUnlockActivity::class.java else AutofillRequestActivity::class.java
 
     /** Null when there is no password to save, or before Android 9, where a save request cannot hand back an activity to run. */
     private fun saveInfo(parsed: ParsedForm<ViewFieldNode>, target: RequestTarget): SaveInfo? {
@@ -225,7 +225,8 @@ class VaultlyAutofillService : AutofillService() {
             PendingSave.set(capture)
             // Storing goes through the app, which owns every vault write: it
             // opens, unlocks, and asks before saving.
-            val intent = Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_SAVE, true)
+            val intent = Intent(this, AutofillRequestActivity::class.java)
+                .setAction(AutofillRequestActivity.ACTION_SAVE)
             val pending = PendingIntent.getActivity(
                 this, SAVE_REQUEST_CODE, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
@@ -248,12 +249,12 @@ class VaultlyAutofillService : AutofillService() {
         val parsed = steps.lastOrNull() ?: return null
         val password = parsed.submittedPassword { it.enteredText } ?: return null
         // The account may have been typed on an earlier step of the same screen.
-        val username = steps.filter { it.webDomain == parsed.webDomain }.asReversed()
+        val username = steps.filter { it.page == parsed.page }.asReversed()
             .firstNotNullOfOrNull { step -> step.submittedUsername { it.enteredText } }.orEmpty()
         val target = RequestTarget.resolve(
             packageName = clientPackage,
             signers = AppSigners.of(this, clientPackage),
-            webDomain = parsed.webDomain,
+            page = parsed.page,
             allowlist = BrowserAllowlist.get(this),
         )
         return PendingSave.Capture(

@@ -93,4 +93,27 @@ class FillSessionTest {
         assertEquals("e2", FillSession.liveEntryId())
         assertFalse(FillSession.current(web("a.com")) != null)
     }
+
+    @Test fun `an app session does not follow to another page inside the app`() {
+        val shop = app("com.example.shop")
+        fun showing(host: String) = shop.copy(claimedPage = WebPage(host, cleartext = false))
+        arm(shop, url = "shop.example.com")
+        assertNull(FillSession.current(showing("evil.test")))
+        assertNotNull(FillSession.current(showing("login.example.com")))
+        arm(showing("first.test"), url = "")
+        assertNotNull(FillSession.current(showing("first.test")))
+        assertNull(FillSession.current(showing("second.test")))
+        assertNull(FillSession.current(shop))
+        // What an app claims is not a site the session may be used on.
+        assertNull(FillSession.current(web("first.test")))
+    }
+
+    @Test fun `an encrypted sign-in does not continue on an unencrypted page`() {
+        val cleartext = RequestTarget.Web("accounts.google.com", chrome, cleartext = true)
+        arm(web("accounts.google.com"))
+        assertNull(FillSession.current(cleartext))
+        arm(cleartext)
+        assertNotNull(FillSession.current(cleartext))
+        assertNull(FillSession.current(RequestTarget.Web("youtube.com", chrome, cleartext = true)))
+    }
 }

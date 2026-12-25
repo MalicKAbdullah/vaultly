@@ -66,6 +66,23 @@
             android:taskAffinity=""
             android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"/>
+        <!-- The full app answering one autofill request. Not exported: its
+             intent says which app or page receives a login. MainActivity,
+             which any app can start, answers none. -->
+        <activity
+            android:name=".AutofillRequestActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/LaunchTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize">
+            <meta-data
+              android:name="io.flutter.embedding.android.NormalTheme"
+              android:resource="@style/NormalTheme"
+              />
+        </activity>
         <!-- Hands the armed session's values to a page; finishes before it is drawn. -->
         <activity
             android:name=".fill.FillSessionActivity"

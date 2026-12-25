@@ -27,6 +27,7 @@ class MatchChannel(private val context: Context) : MethodChannel.MethodCallHandl
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         if (call.method != "rank") return result.notImplemented()
         val host = call.argument<String>("domain")
+        val cleartext = call.argument<Boolean>("cleartext")!!
         val packageName = call.argument<String>("package")
         val entries = call.argument<List<Map<String, String>>>("entries")!!
             .map { Entry(it["id"]!!, it["title"]!!, it["url"]!!) }
@@ -34,15 +35,18 @@ class MatchChannel(private val context: Context) : MethodChannel.MethodCallHandl
         // Reads the site lists and asks the package manager.
         worker.execute {
             val target = when {
-                host != null -> RequestTarget.Web(host, browserPackage = "")
+                host != null -> RequestTarget.Web(host, browserPackage = "", cleartext)
                 else -> RequestTarget.App(
                     packageName!!,
                     AppSigners.of(context, packageName)?.let(RequestTarget::fingerprint),
-                    claimedDomain = null,
+                    claimedPage = call.argument<String>("claimedDomain")?.let { WebPage(it, cleartext) },
                 )
             }
-            val ranked = EntryMatcher(Sites.get(context)).rank(entries, FillTargets.facts(context, target))
-            val answer = ranked.map { (entry, _) -> entry.id }
+            val matcher = EntryMatcher(Sites.get(context))
+            val facts = FillTargets.facts(context, target)
+            val answer = matcher.rank(entries, facts).map { (entry, _) ->
+                mapOf("id" to entry.id, "savedHere" to (matcher.matchAddress(entry, facts) != null))
+            }
             main.post { result.success(answer) }
         }
     }

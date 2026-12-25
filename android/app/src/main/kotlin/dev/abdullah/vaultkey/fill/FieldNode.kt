@@ -25,7 +25,12 @@ interface FieldNode<out N : FieldNode<N>> {
 
     /** The view's own visibility flag; an ancestor or the page may still hide it. */
     val isVisible: Boolean
+
+    /** The host of the page this node shows or belongs to; a node inside a page may leave it to its ancestors. */
     val webDomain: String?
+
+    /** The scheme [webDomain] was loaded with; null when not reported, as before Android 9. */
+    val webScheme: String?
     val children: List<N>
 }
 
@@ -45,6 +50,8 @@ class ViewFieldNode(private val node: AssistStructure.ViewNode) : FieldNode<View
         get() = node.autofillId != null && node.autofillType == View.AUTOFILL_TYPE_TEXT
     override val isVisible: Boolean get() = node.visibility == View.VISIBLE
     override val webDomain: String? get() = node.webDomain
+    override val webScheme: String?
+        get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) node.webScheme else null
 
     /** Whether the view says it has the focus: before Android 10, the only sign of what the user tapped. */
     val isFocused: Boolean get() = node.isFocused

@@ -32,7 +32,13 @@ class FillRequestIntentsTest {
 
     @Test
     fun `the target survives the trip`() {
-        for (target in listOf(RequestTarget.Web("a.test", "com.android.chrome"), RequestTarget.App("a.b", "AA", null))) {
+        val targets = listOf(
+            RequestTarget.Web("a.test", "com.android.chrome"),
+            RequestTarget.Web("a.test", "com.android.chrome", cleartext = true),
+            RequestTarget.App("a.b", "AA", null),
+            RequestTarget.App("a.b", null, WebPage("a.test", cleartext = true)),
+        )
+        for (target in targets) {
             val intent = FillRequestIntents.forRequest(context, FillUnlockActivity::class.java, target, none)
             assertEquals(target, FillRequestIntents.target(intent))
             assertEquals(FormKind.LOGIN, FillRequestIntents.form(intent))
@@ -45,5 +51,21 @@ class FillRequestIntentsTest {
         val adjust = sheet.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
         // Otherwise the results of a search lie behind the keys.
         assertEquals(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE, adjust)
+    }
+
+    @Test
+    fun `whoever holds a chip can neither change nor add to its request`() {
+        for (target in listOf(RequestTarget.Web("a.test", "b"), RequestTarget.App("a.b", null, null))) {
+            val intent = FillRequestIntents.forRequest(context, FillUnlockActivity::class.java, target, none)
+            // Every extra there is, with someone else's values.
+            val other = FillRequestIntents.forRequest(
+                context, FillUnlockActivity::class.java,
+                RequestTarget.App("x.y", "BB", WebPage("bank.test", cleartext = true)), none,
+            )
+            FillRequestIntents.putSection(other, FormKind.CARD, arrayListOf("NUMBER"), ArrayList())
+            intent.fillIn(other, 0)
+            assertEquals(target, FillRequestIntents.target(intent))
+            assertEquals(FormKind.LOGIN, FillRequestIntents.form(intent))
+        }
     }
 }

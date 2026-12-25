@@ -15,6 +15,7 @@ final class AutofillFillRequest {
   const AutofillFillRequest({
     required this.targetLabel,
     this.form = FillForm.login,
+    this.cleartext = false,
   });
 
   /// The page's host or the app's name, as the user knows it.
@@ -22,14 +23,18 @@ final class AutofillFillRequest {
 
   final FillForm form;
 
+  /// Whether what is filled travels unencrypted (an `http` page).
+  final bool cleartext;
+
   @override
   bool operator ==(Object other) =>
       other is AutofillFillRequest &&
       other.targetLabel == targetLabel &&
-      other.form == form;
+      other.form == form &&
+      other.cleartext == cleartext;
 
   @override
-  int get hashCode => Object.hash(targetLabel, form);
+  int get hashCode => Object.hash(targetLabel, form, cleartext);
 }
 
 /// What Android decided about a fill request once it saw the vault, by the
@@ -62,6 +67,8 @@ final class CapturedLogin {
     required this.sourceName,
     this.host,
     this.package,
+    this.claimedDomain,
+    this.cleartext = false,
     this.fixEntryId,
   });
 
@@ -82,10 +89,17 @@ final class CapturedLogin {
 
   /// The app's package, set only when [host] is not.
   final String? package;
+
+  /// The host of the page [package] says it showed. Any app can say
+  /// anything: it only narrows which entries this login may belong to.
+  final String? claimedDomain;
+
+  /// Whether the login was submitted on an unencrypted (`http`) page.
+  final bool cleartext;
 }
 
 /// Platform seam for the Android autofill flow. The real implementation
-/// talks to MainActivity over a MethodChannel; tests use a fake.
+/// talks to Android over a MethodChannel; tests use a fake.
 abstract interface class IAutofillBridge {
   /// The fill request this launch should answer, or null on a normal launch.
   Future<AutofillFillRequest?> pendingRequest();
@@ -133,7 +147,7 @@ abstract interface class IAutofillBridge {
   Future<void> forgetFillState();
 }
 
-/// Talks to MainActivity. Every call degrades gracefully on platforms
+/// Talks to `AutofillChannel`. Every call degrades gracefully on platforms
 /// without the channel (iOS, tests) instead of throwing.
 final class MethodChannelAutofillBridge implements IAutofillBridge {
   const MethodChannelAutofillBridge();
@@ -147,6 +161,7 @@ final class MethodChannelAutofillBridge implements IAutofillBridge {
     return AutofillFillRequest(
       targetLabel: map['targetLabel']! as String,
       form: FillForm.values.byName((map['form']! as String).toLowerCase()),
+      cleartext: map['cleartext']! as bool,
     );
   }
 
@@ -181,6 +196,8 @@ final class MethodChannelAutofillBridge implements IAutofillBridge {
       password: map['password'] as String,
       host: map['host'] as String?,
       package: map['package'] as String?,
+      claimedDomain: map['claimedDomain'] as String?,
+      cleartext: map['cleartext']! as bool,
       sourceName: map['sourceName']! as String,
       fixEntryId: map['fixEntryId'] as String?,
     );

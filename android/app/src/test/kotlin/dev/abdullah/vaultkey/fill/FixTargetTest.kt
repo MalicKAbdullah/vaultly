@@ -38,7 +38,7 @@ class FixTargetTest {
     fun `another site or an app does not`() {
         start("https://github.com")
         assertNull(FixTarget.entryFor(RequestTarget.Web("gitlab.com", chrome)))
-        assertNull(FixTarget.entryFor(RequestTarget.App("com.github.android", "AA", "github.com")))
+        assertNull(FixTarget.entryFor(RequestTarget.App("com.github.android", "AA", WebPage("github.com", cleartext = false))))
     }
 
     @Test

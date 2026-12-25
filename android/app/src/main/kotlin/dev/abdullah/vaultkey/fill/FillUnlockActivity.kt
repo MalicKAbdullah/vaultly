@@ -23,7 +23,7 @@ import android.widget.TextView
 import androidx.annotation.RequiresApi
 import androidx.biometric.BiometricPrompt
 import androidx.fragment.app.FragmentActivity
-import dev.abdullah.vaultkey.MainActivity
+import dev.abdullah.vaultkey.AutofillRequestActivity
 import dev.abdullah.vaultkey.vault.BiometricGate
 import dev.abdullah.vaultkey.vault.EntryMatcher
 import dev.abdullah.vaultkey.vault.Match
@@ -78,10 +78,7 @@ class FillUnlockActivity : FragmentActivity() {
         fields = FillRequestIntents.fields(intent)
         formKind = FillRequestIntents.form(intent)
         roleIds = FillRequestIntents.roles(intent)
-        targetLabel = when (target) {
-            is RequestTarget.Web -> (target as RequestTarget.Web).host
-            is RequestTarget.App -> AppLabel.of(this, (target as RequestTarget.App).packageName)
-        }
+        targetLabel = TargetLabel.of(this, target)
         showSheet()
         unlockWithFingerprint()
     }
@@ -198,7 +195,7 @@ class FillUnlockActivity : FragmentActivity() {
     private fun openFullApp() {
         if (done) return
         done = true
-        val main = FillRequestIntents.forRequest(this, MainActivity::class.java, target, fields)
+        val main = FillRequestIntents.forRequest(this, AutofillRequestActivity::class.java, target, fields)
         if (formKind != FormKind.LOGIN) {
             FillRequestIntents.putSection(main, formKind, ArrayList(roleIds.map { it.first }), ArrayList(roleIds.map { it.second }))
         }
@@ -404,7 +401,8 @@ class FillUnlockActivity : FragmentActivity() {
         val host = savedFor(record)
         showQuestion(
             (if (host.isEmpty()) "${record.title} does not say which site it is for." else "${record.title} is saved for $host.") +
-                " Fill it only if you trust $targetLabel.",
+                " Fill it only if you trust $targetLabel." +
+                if (target.cleartext) " This page is not encrypted: others on the network could read what you fill." else "",
         )
         body.addView(button("Always use here") {
             RememberedChoices(this).put(target, record.id)

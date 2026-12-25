@@ -84,7 +84,14 @@ class _LoginCaptureViewState extends ConsumerState<LoginCaptureView> {
     final login = widget.login;
     final entries = ref.watch(vaultEntriesProvider).valueOrNull;
     final lookup = ref.watch(
-      entriesForPlaceProvider((domain: login.host, package: login.package)),
+      entriesForPlaceProvider(
+        (
+          domain: login.host,
+          package: login.package,
+          claimedDomain: login.claimedDomain,
+          cleartext: login.cleartext,
+        ),
+      ),
     );
     if (lookup.hasError) {
       // Without knowing what is saved here, saving could duplicate a login.

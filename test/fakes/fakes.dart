@@ -258,13 +258,14 @@ final class FakeAutofillBridge implements IAutofillBridge {
 /// rules are Kotlin's and tested there.
 final class FakeEntryMatching implements IEntryMatching {
   @override
-  Future<List<VaultEntry>> rank(
+  Future<List<PlacedEntry>> rank(
     List<VaultEntry> entries,
     LoginPlace place,
   ) async =>
       [
         for (final e in entries)
-          if (e.url == (place.domain ?? 'androidapp://${place.package}')) e,
+          if (e.url == (place.domain ?? 'androidapp://${place.package}'))
+            (entry: e, savedHere: true),
       ];
 }
 

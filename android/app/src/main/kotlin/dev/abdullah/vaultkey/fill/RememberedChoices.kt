@@ -11,15 +11,16 @@ import java.security.MessageDigest
  * The stored key is a hash of the target and the values random entry ids,
  * so the file names neither a site nor an account. An app's key includes
  * its signing certificate: a repackaged app does not inherit the choices.
+ * It also includes the page the app says it shows: a choice in a browser
+ * that is not on the trusted list holds for that page only.
  */
 class RememberedChoices(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     init {
-        // Version 1.11.0 filled its stored pick without a list, which could
-        // lock a site to the wrong account; those picks are dropped, not
-        // reinterpreted.
-        context.deleteSharedPreferences(LEGACY_PREFS)
+        // A link lets its entry fill here, so only a choice made as a link is
+        // one. These files hold picks that meant something else.
+        NOT_LINKS.forEach(context::deleteSharedPreferences)
     }
 
     /** The entries chosen for [target], newest first. */
@@ -42,17 +43,22 @@ class RememberedChoices(context: Context) {
     }
 
     companion object {
-        private const val PREFS = "vaultly_last_used"
-        private const val LEGACY_PREFS = "vaultly_remembered_choices"
+        private const val PREFS = "vaultly_links"
+        private val NOT_LINKS = listOf("vaultly_remembered_choices", "vaultly_last_used")
 
-        /** Entry ids are UUIDs, which hold no space. A value with one id is what earlier versions stored. */
+        /** Entry ids are UUIDs, which hold no space. */
         private const val SEPARATOR = " "
 
         /** Stable text identity of a target. */
         fun identity(target: RequestTarget): String = when (target) {
-            is RequestTarget.Web -> "web:${target.host}"
-            is RequestTarget.App -> "app:${target.packageName}:${target.certSha256}"
+            is RequestTarget.Web -> "web:${page(target.host, target.cleartext)}"
+            is RequestTarget.App ->
+                "app:${target.packageName}:${target.certSha256}" +
+                    target.claimedPage?.let { "|${page(it.host, it.cleartext)}" }.orEmpty()
         }
+
+        /** A choice on an encrypted page says nothing about the unencrypted one. */
+        private fun page(host: String, cleartext: Boolean) = if (cleartext) "http://$host" else host
 
         fun hash(target: RequestTarget): String =
             MessageDigest.getInstance("SHA-256").digest(identity(target).toByteArray())

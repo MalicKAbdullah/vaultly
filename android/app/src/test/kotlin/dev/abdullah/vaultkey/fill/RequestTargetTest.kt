@@ -17,29 +17,36 @@ class RequestTargetTest {
 
     @Test
     fun `an allowlisted browser with its own certificate reports a web host`() {
-        val target = RequestTarget.resolve("com.android.chrome", listOf(chromeCert), "accounts.google.com", allowlist)
+        val target = RequestTarget.resolve("com.android.chrome", listOf(chromeCert), WebPage("accounts.google.com", cleartext = false), allowlist)
         assertEquals(RequestTarget.Web("accounts.google.com", "com.android.chrome"), target)
     }
 
     @Test
+    fun `an unencrypted page stays marked as one`() {
+        val page = WebPage("shop.test", cleartext = true)
+        assertTrue(RequestTarget.resolve("com.android.chrome", listOf(chromeCert), page, allowlist).cleartext)
+        assertTrue(RequestTarget.resolve("com.evil.app", listOf(otherCert), page, allowlist).cleartext)
+    }
+
+    @Test
     fun `an app claiming a web domain stays an app`() {
-        val target = RequestTarget.resolve("com.evil.app", listOf(otherCert), "google.com", allowlist)
+        val target = RequestTarget.resolve("com.evil.app", listOf(otherCert), WebPage("google.com", cleartext = true), allowlist)
         assertEquals(
-            RequestTarget.App("com.evil.app", AppSigning.sha256Fingerprint(otherCert), "google.com"),
+            RequestTarget.App("com.evil.app", AppSigning.sha256Fingerprint(otherCert), WebPage("google.com", cleartext = true)),
             target,
         )
     }
 
     @Test
     fun `a repackaged browser with the right name but another certificate is an app`() {
-        val target = RequestTarget.resolve("com.android.chrome", listOf(otherCert), "google.com", allowlist)
+        val target = RequestTarget.resolve("com.android.chrome", listOf(otherCert), WebPage("google.com", cleartext = true), allowlist)
         assertTrue(target is RequestTarget.App)
     }
 
     @Test
     fun `a browser whose signers cannot be read is an app`() {
-        val target = RequestTarget.resolve("com.android.chrome", null, "google.com", allowlist)
-        assertEquals(RequestTarget.App("com.android.chrome", null, "google.com"), target)
+        val target = RequestTarget.resolve("com.android.chrome", null, WebPage("google.com", cleartext = true), allowlist)
+        assertEquals(RequestTarget.App("com.android.chrome", null, WebPage("google.com", cleartext = true)), target)
     }
 
     @Test
