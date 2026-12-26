@@ -1,0 +1,6 @@
+name,url,username,password,note,totp
+GitHub,https://github.com/login,ali@example.com,kV9#mQ2x!pW7zR4t,work,otpauth://totp/GitHub:ali@example.com?secret=JBSWY3DPEHPK3PXP&issuer=GitHub
+Bank,androidapp://com.example.bank,user@example.com,kV9#mQ2x!pW7zR4t,,
+Wi-Fi,,user@example.com,kV9#mQ2x!pW7zR4t,,
+Visa,,user@example.com,kV9#mQ2x!pW7zR4t,"Card number: 4242424242424242
+Security code: 123",

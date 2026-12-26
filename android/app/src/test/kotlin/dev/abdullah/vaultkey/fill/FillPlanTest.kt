@@ -13,7 +13,7 @@ import org.junit.Test
 
 class FillPlanTest {
     private fun record(id: String, url: String, user: String = "u", pw: String = "p", totp: TotpParams? = null) =
-        VaultRecord(id, id, user, pw, url, "login", totp, false)
+        VaultRecord(id, id, user, pw, listOf(url), "login", totp, false)
 
     private val secret = TotpParams("JBSWY3DPEHPK3PXP", "SHA1", 6, 30)
     private val both = LoginFields(listOf("mail"), listOf("pw"), emptyList())

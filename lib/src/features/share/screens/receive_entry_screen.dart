@@ -208,7 +208,7 @@ class _Preview extends StatelessWidget {
     final identity = entry.identity;
     final details = [
       if (entry.username.isNotEmpty) entry.username,
-      if (entry.url.isNotEmpty) entry.url,
+      ...entry.urls,
       if (card != null && card.number.isNotEmpty) card.maskedLabel,
       if (identity != null && identity.fullName.isNotEmpty) identity.fullName,
       if (entry.password.isNotEmpty) 'Password',

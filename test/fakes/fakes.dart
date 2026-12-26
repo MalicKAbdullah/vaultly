@@ -252,6 +252,27 @@ final class FakeAutofillBridge implements IAutofillBridge {
 
   @override
   Future<void> forgetFillState() async => forgetCalls++;
+
+  String? usedPassword;
+  bool neverOfferedHere = false;
+  List<NeverOfferPlace> places = [];
+  Map<String, String> apps = const {};
+
+  @override
+  Future<void> useNewPassword(String password) async => usedPassword = password;
+
+  @override
+  Future<void> neverOfferHere() async => neverOfferedHere = true;
+
+  @override
+  Future<List<NeverOfferPlace>> neverOffered() async => List.of(places);
+
+  @override
+  Future<void> offerAgain(String key) async =>
+      places.removeWhere((p) => p.key == key);
+
+  @override
+  Future<Map<String, String>> installedApps() async => apps;
 }
 
 /// Entries belong to a place when they are saved for exactly it. The real
@@ -264,7 +285,7 @@ final class FakeEntryMatching implements IEntryMatching {
   ) async =>
       [
         for (final e in entries)
-          if (e.url == (place.domain ?? 'androidapp://${place.package}'))
+          if (e.urls.contains(place.domain ?? 'androidapp://${place.package}'))
             (entry: e, savedHere: true),
       ];
 }
@@ -276,6 +297,7 @@ VaultEntry makeEntry({
   String username = 'user@example.com',
   String password = 'kV9#mQ2x!pW7zR4t',
   String url = 'example.com',
+  List<String>? urls,
   String notes = '',
   EntryCategory category = EntryCategory.login,
   bool favorite = false,
@@ -293,7 +315,7 @@ VaultEntry makeEntry({
     title: title,
     username: username,
     password: password,
-    url: url,
+    urls: urls ?? [if (url.isNotEmpty) url],
     notes: notes,
     category: category,
     favorite: favorite,

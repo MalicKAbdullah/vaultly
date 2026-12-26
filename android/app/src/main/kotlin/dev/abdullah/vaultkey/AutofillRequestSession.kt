@@ -11,6 +11,7 @@ import dev.abdullah.vaultkey.fill.FillSession
 import dev.abdullah.vaultkey.fill.FillTargets
 import dev.abdullah.vaultkey.fill.FormKind
 import dev.abdullah.vaultkey.fill.LoginFields
+import dev.abdullah.vaultkey.fill.NeverOfferActivity
 import dev.abdullah.vaultkey.fill.PendingSave
 import dev.abdullah.vaultkey.fill.RecentFill
 import dev.abdullah.vaultkey.fill.RememberedChoices
@@ -39,6 +40,8 @@ class AutofillRequestSession(private val activity: AutofillRequestActivity) {
         val fields: LoginFields<AutofillId>,
         val form: FormKind,
         val roles: List<Pair<String, AutofillId>>,
+        /** The fields a generated password goes into; empty unless one was asked for. */
+        val newPasswords: List<AutofillId>,
     )
 
     private val isSaveFlow = activity.intent.action == AutofillRequestActivity.ACTION_SAVE
@@ -48,6 +51,7 @@ class AutofillRequestSession(private val activity: AutofillRequestActivity) {
         Fill(
             FillRequestIntents.target(it), FillRequestIntents.fields(it),
             FillRequestIntents.form(it), FillRequestIntents.roles(it),
+            FillRequestIntents.newPasswords(it),
         )
     }
     private val worker = Executors.newSingleThreadExecutor()
@@ -61,6 +65,15 @@ class AutofillRequestSession(private val activity: AutofillRequestActivity) {
                     VaultFileReader.record(JSONObject(call.argument<String>("entry")!!)),
                     remember = call.argument<Boolean>("remember")!!,
                 )
+                result.success(null)
+            }
+            "useNewPassword" -> {
+                useNewPassword(call.argument<String>("password")!!)
+                result.success(null)
+            }
+            "neverOfferHere" -> {
+                NeverOfferActivity.confirm(activity, checkNotNull(fill) { "No fill request is pending" }.target)
+                cancel()
                 result.success(null)
             }
             "cancel" -> {
@@ -89,7 +102,15 @@ class AutofillRequestSession(private val activity: AutofillRequestActivity) {
             "targetLabel" to TargetLabel.of(activity, it.target),
             "form" to it.form.name,
             "cleartext" to it.target.cleartext,
+            "newPassword" to it.newPasswords.isNotEmpty(),
         )
+    }
+
+    /** Puts the generated [password] into the page's new-password fields. Saving follows the submit. */
+    private fun useNewPassword(password: String) {
+        val request = checkNotNull(fill) { "No fill request is pending" }
+        fill = null
+        FillAnswer.give(activity, DatasetFactory.filled(activity, "Vaultly", request.newPasswords.associateWith { password }))
     }
 
     /**

@@ -42,7 +42,7 @@ final class MethodChannelEntryMatching implements IEntryMatching {
       'claimedDomain': place.claimedDomain,
       'cleartext': place.cleartext,
       'entries': [
-        for (final e in entries) {'id': e.id, 'title': e.title, 'url': e.url},
+        for (final e in entries) {'id': e.id, 'title': e.title, 'urls': e.urls},
       ],
     });
     final byId = {for (final e in entries) e.id: e};

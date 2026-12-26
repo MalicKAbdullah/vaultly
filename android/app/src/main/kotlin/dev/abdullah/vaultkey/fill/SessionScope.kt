@@ -8,9 +8,10 @@ import dev.abdullah.vaultkey.vault.Sites
  *
  * Web: the picked page's site, the entry's own site, and the sites that
  * sign in with the same accounts. App: the same package with the same
- * signing certificate; a session begun in an app also covers the entry's
- * own site, so a sign-in that moves into a browser continues. A session
- * begun on the web is never offered to an app.
+ * signing certificate; a session begun in an app also covers the website
+ * of an entry that has one, so a sign-in that moves into a browser
+ * continues. A session begun on the web is never offered to an app. See
+ * [begunOn] for an entry with several websites.
  *
  * A page an app says it shows is covered when it is the one the session
  * began on or the entry's own site; the app's login never reaches another
@@ -39,9 +40,25 @@ class SessionScope private constructor(
     }
 
     companion object {
-        fun begunOn(target: RequestTarget, entryUrl: String, sites: Sites): SessionScope {
-            val covered = LinkedHashSet(accountSites(entryUrl, sites))
-            val cleartext = LinkedHashSet(cleartextSite(entryUrl, sites))
+        /**
+         * The scope of a pick made on [target] of an entry saved for
+         * [entryUrls]. It reaches the addresses that are about that page: the
+         * entry's only website, or those of the page's site. An entry's other
+         * websites and apps take a pick of their own.
+         */
+        fun begunOn(target: RequestTarget, entryUrls: List<String>, sites: Sites): SessionScope {
+            val page = when (target) {
+                is RequestTarget.Web -> target.host
+                is RequestTarget.App -> target.claimedPage?.host
+            }
+            val websites = entryUrls.filter { EntryMatcher.normalizeHost(it).isNotEmpty() }
+            val reached = if (websites.size <= 1 || page == null) {
+                websites.singleOrNull()?.let(::listOf).orEmpty()
+            } else {
+                websites.filter { sites.siteOf(page) in accountSites(it, sites) }
+            }
+            val covered = reached.flatMapTo(LinkedHashSet()) { accountSites(it, sites) }
+            val cleartext = reached.flatMapTo(LinkedHashSet()) { cleartextSite(it, sites) }
             return when (target) {
                 is RequestTarget.Web -> {
                     val site = sites.siteOf(target.host)
@@ -57,7 +74,7 @@ class SessionScope private constructor(
             }
         }
 
-        /** For a session started from the app itself ("Sign in" on an entry): the entry's site. */
+        /** For a session started from the app itself ("Sign in" on an entry): the site it opens. */
         fun forSite(entryUrl: String, sites: Sites): SessionScope =
             SessionScope(sites, accountSites(entryUrl, sites), null, null, null, cleartextSite(entryUrl, sites))
 

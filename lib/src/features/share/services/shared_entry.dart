@@ -30,12 +30,13 @@ abstract final class SharedEntry {
       throw ArgumentError.value(entry.id, 'entry', 'Passkeys cannot be shared');
     }
     return utf8.encode(jsonEncode({
-      'format': VaultRepository.formatVersion,
+      'format': VaultRepository.formatFor([entry]),
       'entry': {
         'title': entry.title,
         'username': entry.username,
         'password': entry.password,
-        'url': entry.url,
+        'url': entry.urls.isEmpty ? '' : entry.urls.first,
+        if (entry.urls.length > 1) 'moreUrls': entry.urls.sublist(1),
         'notes': entry.notes,
         'category': entry.category.name,
         if (includeTotp && entry.totp != null) 'totp': entry.totp!.toJson(),
@@ -78,7 +79,13 @@ abstract final class SharedEntry {
         title: e['title'] as String,
         username: e['username'] as String,
         password: e['password'] as String,
-        url: e['url'] as String,
+        urls: [
+          for (final address in [
+            e['url'] as String,
+            ...(e['moreUrls'] as List<dynamic>? ?? const []).cast<String>(),
+          ])
+            if (address.isNotEmpty) address,
+        ],
         notes: e['notes'] as String,
         category: category,
         totp: e['totp'] == null

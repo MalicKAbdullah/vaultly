@@ -7,6 +7,7 @@ import 'package:vaultkey/src/core/shell/home_shell.dart';
 import 'package:vaultkey/src/features/auth/providers/auth_providers.dart';
 import 'package:vaultkey/src/features/autofill/providers/autofill_providers.dart';
 import 'package:vaultkey/src/features/autofill/screens/autofill_picker_screen.dart';
+import 'package:vaultkey/src/features/autofill/screens/new_password_screen.dart';
 import 'package:vaultkey/src/features/autofill/screens/save_login_screen.dart';
 import 'package:vaultkey/src/features/auth/screens/onboarding_screen.dart';
 import 'package:vaultkey/src/features/auth/screens/recovery_key_screen.dart';
@@ -44,6 +45,7 @@ abstract final class AppRoutes {
   static const String sync = '/sync';
   static const String autofillPicker = '/autofill-picker';
   static const String saveLogin = '/save-login';
+  static const String newPassword = '/new-password';
   static const String recoveryKey = '/recovery-key';
   static const String emergencyKit = '/emergency-kit';
   static const String receiveEntry = '/receive';
@@ -87,6 +89,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ? null
             : AppRoutes.credentialRequest;
       }
+      // Generating a password reads nothing from the vault, so it needs no
+      // unlock.
+      final fill = ref.read(autofillRequestProvider);
+      if (fill.valueOrNull?.newPassword ?? false) {
+        return location == AppRoutes.newPassword ? null : AppRoutes.newPassword;
+      }
       switch (status) {
         case AuthStatus.unknown:
           return AppRoutes.splash;
@@ -97,6 +105,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           final target = seen ? AppRoutes.setup : AppRoutes.onboarding;
           return location == target ? null : target;
         case AuthStatus.locked:
+          // Unlock asks for a fingerprint as soon as it shows: not before
+          // it is known that this launch needs the vault at all.
+          if (fill.isLoading) return AppRoutes.splash;
           return location == AppRoutes.unlock ? null : AppRoutes.unlock;
         case AuthStatus.unlocked:
           // Answering a Credential Manager request takes over the session.
@@ -161,6 +172,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.saveLogin,
         builder: (_, __) => const SaveLoginScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.newPassword,
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (_, __) => const NewPasswordScreen(),
       ),
       GoRoute(
         path: AppRoutes.autofillPicker,

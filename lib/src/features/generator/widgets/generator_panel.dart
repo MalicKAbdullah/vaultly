@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vaultkey/src/core/di.dart';
 import 'package:vaultkey/src/core/ui/vault_ui.dart';
+import 'package:vaultkey/src/features/generator/models/generator_options.dart';
+import 'package:vaultkey/src/features/generator/providers/generator_providers.dart';
 import 'package:vaultkey/src/features/generator/services/strength_estimator.dart';
 import 'package:vaultkey/src/features/generator/widgets/strength_meter.dart';
 
@@ -22,31 +24,23 @@ class GeneratorPanel extends ConsumerStatefulWidget {
 }
 
 class _GeneratorPanelState extends ConsumerState<GeneratorPanel> {
-  int _length = 20;
-  bool _uppercase = true;
-  bool _numbers = true;
-  bool _symbols = true;
   String _password = '';
 
-  static const _minLength = 8;
-  static const _maxLength = 64;
+  /// The settings [_password] was made with.
+  GeneratorOptions? _madeWith;
 
-  @override
-  void initState() {
-    super.initState();
-    _regenerate();
-  }
-
-  void _regenerate() {
-    setState(() {
-      _password = PasswordGenerator.generate(
-        length: _length,
-        includeUppercase: _uppercase,
-        includeNumbers: _numbers,
-        includeSymbols: _symbols,
+  static String _generate(GeneratorOptions options) =>
+      PasswordGenerator.generate(
+        length: options.length,
+        includeUppercase: options.uppercase,
+        includeNumbers: options.numbers,
+        includeSymbols: options.symbols,
       );
-    });
-  }
+
+  void _regenerate() => setState(() => _password = _generate(_madeWith!));
+
+  void _change(GeneratorOptions options) =>
+      ref.read(generatorOptionsProvider.notifier).set(options);
 
   Future<void> _copy() async {
     final guard = ref.read(clipboardGuardProvider);
@@ -61,23 +55,22 @@ class _GeneratorPanelState extends ConsumerState<GeneratorPanel> {
       dense: true,
       title: label,
       subtitle: example,
-      onTap: () {
-        onChanged(!value);
-        _regenerate();
-      },
-      trailing: Switch(
-        value: value,
-        onChanged: (v) {
-          onChanged(v);
-          _regenerate();
-        },
-      ),
+      onTap: () => onChanged(!value),
+      trailing: Switch(value: value, onChanged: onChanged),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final c = SuiteColors.of(context);
+    final options = ref.watch(generatorOptionsProvider).valueOrNull;
+    // The stored settings arrive with the next frame; generating before
+    // them could hand out a password the user did not ask for.
+    if (options == null) return const SizedBox.shrink();
+    if (options != _madeWith) {
+      _madeWith = options;
+      _password = _generate(options);
+    }
     final strength = StrengthEstimator.estimate(_password);
     final tone = StrengthMeter.colorFor(strength.level, c);
 
@@ -188,7 +181,7 @@ class _GeneratorPanelState extends ConsumerState<GeneratorPanel> {
                   ),
                   const Spacer(),
                   Text(
-                    '$_length',
+                    '${options.length}',
                     style: AppTextStyles.numberMedium.copyWith(
                       color: c.textPrimary,
                     ),
@@ -203,16 +196,16 @@ class _GeneratorPanelState extends ConsumerState<GeneratorPanel> {
                 ],
               ),
               Slider(
-                value: _length.toDouble(),
-                min: _minLength.toDouble(),
-                max: _maxLength.toDouble(),
-                divisions: _maxLength - _minLength,
-                label: '$_length',
+                value: options.length.toDouble(),
+                min: GeneratorOptions.minLength.toDouble(),
+                max: GeneratorOptions.maxLength.toDouble(),
+                divisions:
+                    GeneratorOptions.maxLength - GeneratorOptions.minLength,
+                label: '${options.length}',
                 semanticFormatterCallback: (v) => '${v.round()} characters',
                 onChanged: (v) {
-                  if (v.round() == _length) return;
-                  _length = v.round();
-                  _regenerate();
+                  if (v.round() == options.length) return;
+                  _change(options.copyWith(length: v.round()));
                 },
               ),
             ],
@@ -223,9 +216,23 @@ class _GeneratorPanelState extends ConsumerState<GeneratorPanel> {
           separatorIndent: AppSpacing.md,
           children: [
             _toggle(
-                'Uppercase letters', 'A–Z', _uppercase, (v) => _uppercase = v),
-            _toggle('Numbers', '0–9', _numbers, (v) => _numbers = v),
-            _toggle('Symbols', '! @ # \$ % & *', _symbols, (v) => _symbols = v),
+              'Uppercase letters',
+              'A–Z',
+              options.uppercase,
+              (v) => _change(options.copyWith(uppercase: v)),
+            ),
+            _toggle(
+              'Numbers',
+              '0–9',
+              options.numbers,
+              (v) => _change(options.copyWith(numbers: v)),
+            ),
+            _toggle(
+              'Symbols',
+              '! @ # \$ % & *',
+              options.symbols,
+              (v) => _change(options.copyWith(symbols: v)),
+            ),
           ],
         ),
         if (widget.onUse != null) ...[

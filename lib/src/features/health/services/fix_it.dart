@@ -13,8 +13,8 @@ import 'package:vaultkey/src/features/vault/models/vault_entry.dart';
 /// The fix is held natively: the save request for the new password opens a
 /// fresh Flutter engine, which cannot see this one's state.
 Future<bool> startFix(WidgetRef ref, VaultEntry entry) async {
-  final url = ChangePasswordUrl.forEntry(entry.url);
-  if (url == null) return false;
+  final found = ChangePasswordUrl.forAddresses(entry.urls);
+  if (found == null) return false;
   final totp = entry.totp;
   final bridge = ref.read(fillSessionBridgeProvider);
   await bridge.arm(
@@ -22,10 +22,10 @@ Future<bool> startFix(WidgetRef ref, VaultEntry entry) async {
     title: entry.title,
     username: entry.username,
     password: entry.password,
-    url: entry.url,
+    url: found.website,
     totp: totp == null ? null : totpArguments(totp),
   );
-  await bridge.startFix(entryId: entry.id, url: entry.url);
-  await launchUrl(url, mode: LaunchMode.externalApplication);
+  await bridge.startFix(entryId: entry.id, url: found.website);
+  await launchUrl(found.page, mode: LaunchMode.externalApplication);
   return true;
 }

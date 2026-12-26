@@ -79,6 +79,18 @@ void main() {
     expect(json, file('vault.json').readAsStringSync());
   });
 
+  test('the vault JSON with several addresses', () {
+    final json = VaultRepository.encodeEntries([
+      makeEntry(
+        id: 'm1',
+        urls: ['shop.example', 'androidapp://com.example.shop'],
+      ),
+      makeEntry(id: 'm2', url: ''),
+    ]);
+    if (write) file('vault_addresses.json').writeAsStringSync(json);
+    expect(json, file('vault_addresses.json').readAsStringSync());
+  });
+
   test('the encrypted vault opens with its key', () async {
     if (write) {
       final payload = await const CipherService().encrypt(

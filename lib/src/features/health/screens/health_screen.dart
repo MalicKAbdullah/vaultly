@@ -425,12 +425,13 @@ class _IssueSection extends ConsumerWidget {
                           AppTextStyles.label.copyWith(color: c.textSecondary),
                     ),
                     IconButton(
-                      tooltip: entry.url.isEmpty
+                      tooltip: entry.websites.isEmpty
                           ? 'Add a website to fix this'
                           : 'Change password',
                       icon: Icon(
                         Icons.lock_reset_rounded,
-                        color: entry.url.isEmpty ? c.textTertiary : c.accent,
+                        color:
+                            entry.websites.isEmpty ? c.textTertiary : c.accent,
                       ),
                       onPressed: () async {
                         if (!await startFix(ref, entry) && context.mounted) {

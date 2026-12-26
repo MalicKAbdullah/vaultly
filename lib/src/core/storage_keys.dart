@@ -21,6 +21,7 @@ abstract final class VaultKeyKeys {
   static const String syncDevice = 'vaultkey_sync_device';
   static const String syncPeers = 'vaultkey_sync_peers';
   static const String syncTombstones = 'vaultkey_sync_tombstones';
+  static const String generatorOptions = 'vaultkey_generator_options';
 
   static const List<String> all = [
     salt,
@@ -43,5 +44,6 @@ abstract final class VaultKeyKeys {
     syncDevice,
     syncPeers,
     syncTombstones,
+    generatorOptions,
   ];
 }

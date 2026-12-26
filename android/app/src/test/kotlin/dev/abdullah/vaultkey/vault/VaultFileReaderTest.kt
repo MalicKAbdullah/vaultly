@@ -23,7 +23,7 @@ class VaultFileReaderTest {
         assertEquals("GitHub", github.title)
         assertEquals("ali@example.com", github.username)
         assertEquals("gh-Pässwörd \"quoted\" \\ ✓", github.password)
-        assertEquals("https://github.com/login", github.url)
+        assertEquals(listOf("https://github.com/login"), github.urls)
         assertEquals("login", github.category)
         assertEquals(TotpParams("JBSWY3DPEHPK3PXP", "SHA256", 8, 30), github.totp)
         assertFalse(github.hasPasskey)
@@ -37,6 +37,31 @@ class VaultFileReaderTest {
             VaultFileReader.decrypt(encrypted, key),
             VaultFileReader.parse(resource("vault.json").readText()),
         )
+    }
+
+    @Test
+    fun `a vault written by 1_13_0 opens`() {
+        val old = resource("v1_13_0/vault.key.hex").readText().trim().chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val records = VaultFileReader.decrypt(resource("v1_13_0/vault.enc").readBytes(), old)
+
+        assertEquals(listOf("web", "app", "none", "card", "pk"), records.map { it.id })
+        assertEquals(
+            listOf(listOf("https://github.com/login"), listOf("androidapp://com.example.bank"), emptyList()),
+            records.take(3).map { it.urls },
+        )
+    }
+
+    @Test
+    fun `every address Dart writes is read`() {
+        val records = VaultFileReader.parse(resource("vault_addresses.json").readText())
+
+        assertEquals(listOf("shop.example", "androidapp://com.example.shop"), records.first().urls)
+        assertTrue(records.last().urls.isEmpty())
+    }
+
+    @Test(expected = IllegalStateException::class)
+    fun `a format from the future is refused`() {
+        VaultFileReader.parse("""{"version":4,"entries":[]}""")
     }
 
     @Test(expected = AEADBadTagException::class)

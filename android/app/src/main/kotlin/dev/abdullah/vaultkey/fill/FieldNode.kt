@@ -40,7 +40,7 @@ class ViewFieldNode(private val node: AssistStructure.ViewNode) : FieldNode<View
 
     /** What the user typed, once the page has been submitted. */
     val enteredText: String?
-        get() = node.autofillValue?.takeIf { it.isText }?.textValue?.toString()
+        get() = node.autofillValue?.takeIf { it.isText }?.textValue?.toString()?.let(SubmittedValue::read)
 
     override val idEntry: String? get() = node.idEntry
     override val hint: String? get() = node.hint

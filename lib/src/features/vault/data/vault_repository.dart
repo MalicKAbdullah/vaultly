@@ -29,11 +29,21 @@ final class VaultRepository {
   final CipherService _cipher;
   final IBackgroundWorker _worker;
 
-  /// The version of the entry JSON. Format 2 added card and identity
-  /// details; a Vaultly that only knows format 1 drops them when it
-  /// rewrites an entry, so backups and sync use this number to refuse
-  /// crossing to an older reader instead of losing data.
-  static const int formatVersion = 2;
+  /// The newest entry JSON this Vaultly reads. Format 2 added card and
+  /// identity details, format 3 an entry's second and later addresses. A
+  /// Vaultly that does not know a field drops it when it rewrites an entry,
+  /// so files, backups, shares and sync use this number to refuse crossing
+  /// to an older reader instead of losing data.
+  static const int formatVersion = 3;
+
+  /// The oldest format every entry is at home in.
+  static const int baseFormat = 2;
+
+  /// The format to stamp on a document holding [entries]: the oldest that
+  /// holds everything in them, so an older Vaultly still reads what it can
+  /// keep whole.
+  static int formatFor(Iterable<VaultEntry> entries) =>
+      entries.any((e) => e.urls.length > 1) ? formatVersion : baseFormat;
 
   /// The encrypted vault as stored now; null when no vault file exists.
   Future<EncryptedPayload?> readPayload() async {
@@ -134,7 +144,7 @@ final class VaultRepository {
 
   /// Serializes entries to the canonical vault JSON document.
   static String encodeEntries(List<VaultEntry> entries) => jsonEncode({
-        'version': formatVersion,
+        'version': formatFor(entries),
         'entries': entries.map((e) => e.toJson()).toList(),
       });
 

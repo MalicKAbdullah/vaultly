@@ -9,9 +9,11 @@ import 'package:vaultkey/src/features/generator/widgets/strength_meter.dart';
 import 'package:vaultkey/src/features/totp/models/totp_config.dart';
 import 'package:vaultkey/src/features/totp/services/otpauth_parser.dart';
 import 'package:vaultkey/src/features/vault/models/card_details.dart';
+import 'package:vaultkey/src/features/vault/models/entry_address.dart';
 import 'package:vaultkey/src/features/vault/models/identity_details.dart';
 import 'package:vaultkey/src/features/vault/models/vault_entry.dart';
 import 'package:vaultkey/src/features/vault/providers/vault_providers.dart';
+import 'package:vaultkey/src/features/vault/widgets/address_fields.dart';
 
 /// Create or edit a vault entry, with the generator one tap away.
 ///
@@ -31,7 +33,6 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
   final _titleController = TextEditingController();
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
-  final _urlController = TextEditingController();
   final _notesController = TextEditingController();
   final _totpController = TextEditingController();
 
@@ -64,6 +65,17 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
   bool _hasCard = false;
   bool _hasIdentity = false;
 
+  /// The websites and apps, in the entry's order. A new entry starts with an
+  /// empty website field.
+  List<AddressRow> _addresses = [AddressRow('')];
+
+  /// Rows taken off the form, kept until the screen goes: their fields may
+  /// still be on screen for the frame that removes them.
+  final List<AddressRow> _removed = [];
+
+  List<String> get _urls =>
+      EntryAddress.clean(_addresses.map((row) => row.controller.text));
+
   bool get _isEditing => widget.entryId != null;
 
   bool get _showSignIn =>
@@ -79,7 +91,7 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
         _titleController,
         _usernameController,
         _passwordController,
-        _urlController,
+        for (final row in [..._addresses, ..._removed]) row.controller,
         _notesController,
         _totpController,
         _holderController,
@@ -107,13 +119,16 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
     _titleController.text = entry.title;
     _usernameController.text = entry.username;
     _passwordController.text = entry.password;
-    _urlController.text = entry.url;
+    if (entry.urls.isNotEmpty) {
+      _removed.addAll(_addresses);
+      _addresses = [for (final url in entry.urls) AddressRow(url)];
+    }
     _notesController.text = entry.notes;
     _totpController.text = _totpFieldText(entry.totp);
     _category = entry.category;
     _hasSignIn = entry.username.isNotEmpty ||
         entry.password.isNotEmpty ||
-        entry.url.isNotEmpty ||
+        entry.urls.isNotEmpty ||
         entry.totp != null;
 
     final card = entry.card;
@@ -152,7 +167,7 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
               any([
                 _usernameController,
                 _passwordController,
-                _urlController,
+                for (final row in _addresses) row.controller,
                 _totpController,
               ]));
       _hasCard = _hasCard ||
@@ -286,7 +301,7 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
         title: title,
         username: _usernameController.text.trim(),
         password: _passwordController.text,
-        url: _urlController.text.trim(),
+        urls: _urls,
         notes: _notesController.text.trim(),
         category: _category,
         totp: totp,
@@ -298,7 +313,7 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
         title: title,
         username: _usernameController.text.trim(),
         password: _passwordController.text,
-        url: _urlController.text.trim(),
+        urls: _urls,
         notes: _notesController.text.trim(),
         category: _category,
         totp: totp,
@@ -581,12 +596,22 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
         child: StrengthMeter(password: _passwordController.text),
       ),
       const SizedBox(height: AppSpacing.md),
-      AppTextField(
-        label: 'Website',
-        controller: _urlController,
-        hint: 'example.com',
-        keyboardType: TextInputType.url,
-        prefixIcon: Icons.language_rounded,
+      AddressFields(
+        rows: _addresses,
+        onAdd: (address) => setState(() {
+          // Picking an app fills the untouched website field's place.
+          if (address.isNotEmpty && _urls.isEmpty) {
+            _removed.addAll(_addresses);
+            _addresses = [];
+          }
+          _addresses = [..._addresses, AddressRow(address)];
+        }),
+        onRemove: (row) => setState(() {
+          _removed.add(row);
+          _addresses = [..._addresses]..remove(row);
+          if (_addresses.isEmpty) _addresses = [AddressRow('')];
+        }),
+        onChanged: () => setState(() {}),
       ),
       const SizedBox(height: AppSpacing.lg),
       const SectionHeader(

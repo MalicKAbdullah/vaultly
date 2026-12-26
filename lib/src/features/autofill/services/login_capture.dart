@@ -1,5 +1,6 @@
 import 'package:vaultkey/src/core/interfaces/autofill_bridge.dart';
 import 'package:vaultkey/src/core/interfaces/entry_matching.dart';
+import 'package:vaultkey/src/features/vault/models/entry_address.dart';
 import 'package:vaultkey/src/features/vault/models/vault_entry.dart';
 
 /// What to do with a login the user just submitted elsewhere.
@@ -78,8 +79,6 @@ abstract final class LoginCapture {
     return username.isEmpty || entry.username.trim().toLowerCase() == username;
   }
 
-  static const String _appScheme = 'androidapp://';
-
   /// What a new entry is saved for: the page's host (with its scheme when
   /// that is `http`, where an `https` entry is not offered), or the app as
   /// `androidapp://<package>`, so it is found there next time.
@@ -88,7 +87,7 @@ abstract final class LoginCapture {
         login.package,
       )) {
         (final String host, _) => login.cleartext ? 'http://$host' : host,
-        (null, final String package) => '$_appScheme$package',
+        (null, final String package) => EntryAddress.forApp(package),
         (null, null) =>
           throw StateError('A captured login names a site or an app'),
       };

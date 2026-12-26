@@ -34,7 +34,7 @@ void main() {
 
     test('reads quoted commas and escaped quotes', () {
       final gh = named(batch, 'github.com');
-      expect(gh.url, 'https://github.com/login');
+      expect(gh.urls.first, 'https://github.com/login');
       expect(gh.username, 'octo@example.com');
       expect(gh.password, 'pa,ss"word');
       expect(gh.notes, '');
@@ -57,7 +57,7 @@ void main() {
 
     test('a row missing trailing fields imports with them empty', () {
       final item = named(batch, 'Short row');
-      expect(item.url, 'https://short.example');
+      expect(item.urls.first, 'https://short.example');
       expect(item.username, '');
       expect(item.password, '');
     });
@@ -74,7 +74,7 @@ void main() {
     test('login keeps URIs, custom fields, folder and TOTP', () {
       final item = named(batch, 'Example');
       expect(batch.source, ImportSource.bitwardenJson);
-      expect(item.url, 'https://example.com/login');
+      expect(item.urls.first, 'https://example.com/login');
       expect(item.username, 'alice@example.com');
       expect(item.password, 'Tr0ub4dor&3');
       expect(item.favorite, isTrue);
@@ -83,7 +83,7 @@ void main() {
       expect(item.notes, contains('main account'));
       expect(item.notes, contains('PIN: 4321'));
       expect(item.notes, contains('Folder: Personal'));
-      expect(item.notes, contains('Other websites: https://m.example.com'));
+      expect(item.urls.skip(1), ['https://m.example.com']);
     });
 
     test('secure note becomes a note', () {
@@ -188,16 +188,13 @@ void main() {
 
     test('login with several URIs, fields and an 8-digit TOTP', () {
       final item = named(batch, 'GitLab');
-      expect(item.url, 'https://gitlab.example.com');
+      expect(item.urls.first, 'https://gitlab.example.com');
       expect(item.password, 's3cr"et');
       expect(item.favorite, isTrue);
       expect(item.totp!.digits, 8);
       expect(item.notes, contains('Self-hosted, on-prem'));
       expect(item.notes, contains('Recovery: 1234'));
-      expect(
-        item.notes,
-        contains('Other websites: https://gitlab.example.com/admin'),
-      );
+      expect(item.urls.skip(1), ['https://gitlab.example.com/admin']);
     });
 
     test('note rows become notes with their multi-line text', () {
@@ -225,17 +222,14 @@ void main() {
     test('login with username, password, TOTP, extra fields and URLs', () {
       final item = named(batch, 'Mail');
       expect(batch.source, ImportSource.onePassword1pux);
-      expect(item.url, 'https://mail.example.com');
+      expect(item.urls.first, 'https://mail.example.com');
       expect(item.username, 'bob@example.com');
       expect(item.password, r'Sup3r$ecret');
       expect(item.favorite, isTrue);
       expect(item.totp!.secret, 'JBSWY3DPEHPK3PXP');
       expect(item.notes, contains('Primary email'));
       expect(item.notes, contains('recovery email: bob.backup@example.com'));
-      expect(
-        item.notes,
-        contains('Other websites: https://webmail.example.com'),
-      );
+      expect(item.urls.skip(1), ['https://webmail.example.com']);
       expect(item.notes, contains('Tags: personal'));
     });
 
@@ -383,7 +377,7 @@ void main() {
       final batch = CsvImporters.generic(table, mapping);
       expect(batch.items, hasLength(3));
       final forum = named(batch, 'Forum');
-      expect(forum.url, 'forum.example');
+      expect(forum.urls.first, 'forum.example');
       expect(forum.password, 'p@ss, word');
       expect(forum.notes, 'says ""hi""');
       final uni = named(batch, 'Ünïcode Site');

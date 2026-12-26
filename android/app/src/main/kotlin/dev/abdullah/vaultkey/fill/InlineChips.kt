@@ -31,12 +31,14 @@ class InlineChips private constructor(
     /**
      * The chip for the [index]th dataset, or null when the keyboard cannot
      * render the style it asked for (a version we do not speak).
+     *
+     * [longPress] opens on a long press; without one the press does nothing.
      */
-    fun chip(index: Int, title: String): InlinePresentation? {
+    fun chip(index: Int, title: String, longPress: PendingIntent? = null): InlinePresentation? {
         val spec = specs[minOf(index, specs.size - 1)]
         if (!UiVersions.getVersions(spec.style).contains(UiVersions.INLINE_UI_VERSION_1)) return null
-        // The attribution tap target is required by the slice; it opens nothing.
-        val attribution = PendingIntent.getActivity(
+        // The slice requires an attribution target, which a long press opens.
+        val attribution = longPress ?: PendingIntent.getActivity(
             context, 0, Intent(), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val content = InlineSuggestionUi.newContentBuilder(attribution)

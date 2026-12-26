@@ -27,7 +27,7 @@ final class ImportedItem {
     required this.title,
     this.username = '',
     this.password = '',
-    this.url = '',
+    this.urls = const [],
     this.notes = '',
     this.category = EntryCategory.login,
     this.favorite = false,
@@ -39,7 +39,7 @@ final class ImportedItem {
   final String title;
   final String username;
   final String password;
-  final String url;
+  final List<String> urls;
   final String notes;
   final EntryCategory category;
   final bool favorite;
@@ -62,7 +62,7 @@ final class ImportedItem {
         title: title,
         username: username,
         password: password,
-        url: url,
+        urls: urls,
         notes: notes,
         category: category,
         favorite: favorite,
@@ -80,7 +80,7 @@ final class ImportedItem {
       other.title == title &&
       other.username == username &&
       other.password == password &&
-      other.url == url &&
+      listEquals(other.urls, urls) &&
       other.notes == notes &&
       other.category == category &&
       other.favorite == favorite &&
@@ -89,8 +89,8 @@ final class ImportedItem {
       other.identity == identity;
 
   @override
-  int get hashCode => Object.hash(title, username, password, url, notes,
-      category, favorite, totp, card, identity);
+  int get hashCode => Object.hash(title, username, password,
+      Object.hashAll(urls), notes, category, favorite, totp, card, identity);
 }
 
 /// What tells an item apart from others with the same title: a card's

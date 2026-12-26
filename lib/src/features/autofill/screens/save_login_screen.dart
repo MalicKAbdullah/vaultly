@@ -228,7 +228,7 @@ class _LoginCaptureViewState extends ConsumerState<LoginCaptureView> {
           title: title,
           username: _username.text.trim(),
           password: login.password,
-          url: url,
+          urls: [url],
           notes: '',
           category: EntryCategory.login,
         );

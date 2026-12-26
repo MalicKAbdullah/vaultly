@@ -25,7 +25,7 @@ class FillAnswerTest {
         val field = listOf(View(activity).autofillId)
         val none = emptyList<AutofillId>()
         val fields = LoginFields(if (usernames) field else none, if (passwords) field else none, none)
-        val record = VaultRecord(id, id, "$id@x.test", "pw", "shop.test", "login", null, false)
+        val record = VaultRecord(id, id, "$id@x.test", "pw", listOf("shop.test"), "login", null, false)
         FillAnswer.login(activity, page, fields, record, belongsHere = true)
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
     }
@@ -34,7 +34,7 @@ class FillAnswerTest {
     fun `picking another account ends the one kept ready`() {
         FillSession.arm(
             null, "a", "a", "a".toCharArray(), "pw".toCharArray(), null,
-            SessionScope.begunOn(page, "shop.test", bundledSites),
+            SessionScope.begunOn(page, listOf("shop.test"), bundledSites),
         )
         assertEquals("a", FillSession.liveEntryId())
         // The password is the last step for b, so b has nothing to stay ready for.

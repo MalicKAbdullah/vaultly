@@ -27,7 +27,7 @@ VaultEntry passkeyEntry({DateTime? lastUsedAt}) => VaultEntry(
       id: 'pk-1',
       title: 'WebAuthn.io',
       username: 'alice',
-      url: 'webauthn.io',
+      urls: const ['webauthn.io'],
       category: EntryCategory.passkey,
       passkey: lastUsedAt == null ? _passkey : _passkey.usedAt(lastUsedAt),
       createdAt: DateTime(2026, 9, 1),

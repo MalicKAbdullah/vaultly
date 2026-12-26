@@ -16,6 +16,7 @@ final class AutofillFillRequest {
     required this.targetLabel,
     this.form = FillForm.login,
     this.cleartext = false,
+    this.newPassword = false,
   });
 
   /// The page's host or the app's name, as the user knows it.
@@ -26,15 +27,20 @@ final class AutofillFillRequest {
   /// Whether what is filled travels unencrypted (an `http` page).
   final bool cleartext;
 
+  /// The form asks for a new password to be chosen: Vaultly generates one
+  /// and reads nothing from the vault.
+  final bool newPassword;
+
   @override
   bool operator ==(Object other) =>
       other is AutofillFillRequest &&
       other.targetLabel == targetLabel &&
       other.form == form &&
-      other.cleartext == cleartext;
+      other.cleartext == cleartext &&
+      other.newPassword == newPassword;
 
   @override
-  int get hashCode => Object.hash(targetLabel, form, cleartext);
+  int get hashCode => Object.hash(targetLabel, form, cleartext, newPassword);
 }
 
 /// What Android decided about a fill request once it saw the vault, by the
@@ -98,6 +104,28 @@ final class CapturedLogin {
   final bool cleartext;
 }
 
+/// A site or app the user told Vaultly never to offer on.
+@immutable
+final class NeverOfferPlace {
+  const NeverOfferPlace({required this.key, this.host, this.app});
+
+  /// Names the place to [IAutofillBridge.offerAgain].
+  final String key;
+
+  /// The website, when it is one, or the page an app showed.
+  final String? host;
+
+  /// The app's name, when it is an app.
+  final String? app;
+
+  String get label => switch ((host, app)) {
+        (final String host, final String app) => '$host in $app',
+        (final String host, null) => host,
+        (null, final String app) => app,
+        (null, null) => throw StateError('A place names a site or an app'),
+      };
+}
+
 /// Platform seam for the Android autofill flow. The real implementation
 /// talks to Android over a MethodChannel; tests use a fake.
 abstract interface class IAutofillBridge {
@@ -114,6 +142,23 @@ abstract interface class IAutofillBridge {
 
   /// Abandons the fill request and closes Vaultly.
   Future<void> cancel();
+
+  /// Puts the generated [password] into the form's new-password fields and
+  /// closes Vaultly.
+  Future<void> useNewPassword(String password);
+
+  /// Lists the site or app of the pending request as never to be offered,
+  /// and closes Vaultly.
+  Future<void> neverOfferHere();
+
+  /// The sites and apps Vaultly never offers on.
+  Future<List<NeverOfferPlace>> neverOffered();
+
+  /// Takes the place named [key] off that list.
+  Future<void> offerAgain(String key);
+
+  /// The apps on the home screen, package name to label.
+  Future<Map<String, String>> installedApps();
 
   /// The login this launch was started to save, or null.
   Future<CapturedLogin?> pendingSave();
@@ -143,7 +188,8 @@ abstract interface class IAutofillBridge {
   Future<bool> openBrowserSettings(String package);
 
   /// Forgets what the fill sheet remembered on this device: the entry
-  /// chosen for each site or app, and any armed fill session.
+  /// chosen for each site or app, the never-offer list, and any armed fill
+  /// session.
   Future<void> forgetFillState();
 }
 
@@ -162,6 +208,7 @@ final class MethodChannelAutofillBridge implements IAutofillBridge {
       targetLabel: map['targetLabel']! as String,
       form: FillForm.values.byName((map['form']! as String).toLowerCase()),
       cleartext: map['cleartext']! as bool,
+      newPassword: map['newPassword']! as bool,
     );
   }
 
@@ -186,6 +233,38 @@ final class MethodChannelAutofillBridge implements IAutofillBridge {
 
   @override
   Future<void> cancel() => _invoke<void>('cancel');
+
+  @override
+  Future<void> useNewPassword(String password) =>
+      _channel.invokeMethod<void>('useNewPassword', {'password': password});
+
+  @override
+  Future<void> neverOfferHere() =>
+      _channel.invokeMethod<void>('neverOfferHere');
+
+  @override
+  Future<List<NeverOfferPlace>> neverOffered() async {
+    final places =
+        await _invoke<List<Object?>>('neverOffered') ?? const <Object?>[];
+    return [
+      for (final place in places.cast<Map<Object?, Object?>>())
+        NeverOfferPlace(
+          key: place['key']! as String,
+          host: place['host'] as String?,
+          app: place['app'] as String?,
+        ),
+    ];
+  }
+
+  @override
+  Future<void> offerAgain(String key) =>
+      _invoke<void>('offerAgain', {'key': key});
+
+  @override
+  Future<Map<String, String>> installedApps() async {
+    final apps = await _invoke<Map<Object?, Object?>>('installedApps');
+    return apps == null ? const {} : apps.cast<String, String>();
+  }
 
   @override
   Future<CapturedLogin?> pendingSave() async {

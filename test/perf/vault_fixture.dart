@@ -59,7 +59,7 @@ List<VaultEntry> realisticVault(int count, {int seed = 7}) {
         title: rng.nextBool() ? '$site ${i % 7}' : site.toLowerCase(),
         username: rng.nextDouble() < 0.9 ? 'user$i@example.com' : '',
         password: password,
-        url: '${site.toLowerCase()}.example',
+        urls: ['${site.toLowerCase()}.example'],
         notes: rng.nextDouble() < 0.3
             ? 'Security questions are in the safe. Account opened '
                 'for project $i; recovery codes printed and filed.'

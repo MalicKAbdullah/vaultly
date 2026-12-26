@@ -109,6 +109,7 @@ class FillUnlockActivity : FragmentActivity() {
         showStatus("Vaultly is still locked. $message")
         body.addView(button("Try fingerprint again") { unlockWithFingerprint() })
         body.addView(button("Use master password") { openFullApp() })
+        body.addView(neverOfferButton())
         body.addView(button("Close") { cancel() })
     }
 
@@ -237,7 +238,7 @@ class FillUnlockActivity : FragmentActivity() {
             },
         )
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        sheet.addView(body)
+        sheet.addView(body, shrinking())
         root.addView(
             sheet,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM),
@@ -255,6 +256,10 @@ class FillUnlockActivity : FragmentActivity() {
             insets
         }
     }
+
+    /** Its content's height, less whatever does not fit the screen. */
+    private fun shrinking() =
+        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
 
     /** Replaces the sheet's body with one line of [text]. */
     private fun showStatus(text: String) {
@@ -301,8 +306,10 @@ class FillUnlockActivity : FragmentActivity() {
             setOnItemLongClickListener { _, _, position, _ -> offerRemoval(adapter.getItem(position)) }
         }
         rows.addView(empty)
-        rows.addView(listView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        body.addView(rows)
+        // Weighted, so a long list gives up height and the button below stays on screen.
+        rows.addView(listView, shrinking())
+        body.addView(rows, shrinking())
+        body.addView(neverOfferButton())
 
         fun render(items: List<VaultRecord>) = adapter.show(items)
         render(ranked)
@@ -325,7 +332,7 @@ class FillUnlockActivity : FragmentActivity() {
 
     private fun matchesQuery(record: VaultRecord, q: String): Boolean =
         record.title.lowercase().contains(q) || record.username.lowercase().contains(q) ||
-            record.url.lowercase().contains(q)
+            record.urls.any { it.lowercase().contains(q) }
 
     private inner class RecordAdapter : BaseAdapter() {
         private var items: List<VaultRecord> = emptyList()
@@ -342,7 +349,7 @@ class FillUnlockActivity : FragmentActivity() {
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
             val row = convertView as? LinearLayout ?: newRow()
             val record = items[position]
-            (row.getChildAt(0) as TextView).text = record.title.ifEmpty { record.url }
+            (row.getChildAt(0) as TextView).text = record.title.ifEmpty { record.urls.firstOrNull().orEmpty() }
             (row.getChildAt(1) as TextView).text = describe(record)
             return row
         }
@@ -372,13 +379,23 @@ class FillUnlockActivity : FragmentActivity() {
         FormKind.LOGIN -> listOfNotNull(
             "Last used".takeIf { record.id == lastUsedId },
             record.username.ifEmpty { "No username" },
-            savedFor(record).takeIf { it.isNotEmpty() && it != (target as? RequestTarget.Web)?.host },
+            savedElsewhere(record),
         ).joinToString(" · ")
     }
 
+    /** The first address of [record], unless one of them is this very page; with how many more there are. */
+    private fun savedElsewhere(record: VaultRecord): String? {
+        val here = (target as? RequestTarget.Web)?.host
+        val names = savedFor(record)
+        if (names.isEmpty() || here in names) return null
+        return if (names.size == 1) names.first() else "${names.first()} +${names.size - 1}"
+    }
+
     /** Where [record] is saved for, as the user knows it; empty when it names no site or app. */
-    private fun savedFor(record: VaultRecord): String =
-        EntryMatcher.appPackage(record.url)?.let { AppLabel.of(this, it) } ?: EntryMatcher.normalizeHost(record.url)
+    private fun savedFor(record: VaultRecord): List<String> = record.urls.mapNotNull { url ->
+        EntryMatcher.appPackage(url)?.let { AppLabel.of(this, it) }
+            ?: EntryMatcher.normalizeHost(url).takeIf { it.isNotEmpty() }
+    }
 
     private fun heading(): String = when (target) {
         is RequestTarget.Web -> "Fill on $targetLabel"
@@ -398,9 +415,9 @@ class FillUnlockActivity : FragmentActivity() {
             RememberedChoices(this).put(target, record.id)
             return fill(record, belongsHere = true)
         }
-        val host = savedFor(record)
+        val places = savedFor(record).joinToString(", ")
         showQuestion(
-            (if (host.isEmpty()) "${record.title} does not say which site it is for." else "${record.title} is saved for $host.") +
+            (if (places.isEmpty()) "${record.title} does not say which site it is for." else "${record.title} is saved for $places.") +
                 " Fill it only if you trust $targetLabel." +
                 if (target.cleartext) " This page is not encrypted: others on the network could read what you fill." else "",
         )
@@ -423,6 +440,11 @@ class FillUnlockActivity : FragmentActivity() {
         })
         body.addView(button("Back") { showList(ranked) })
         return true
+    }
+
+    private fun neverOfferButton(): View = button("Never offer here") {
+        NeverOfferActivity.confirm(this, target)
+        cancel()
     }
 
     private fun showQuestion(text: String) {

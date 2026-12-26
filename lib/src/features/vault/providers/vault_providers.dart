@@ -63,7 +63,7 @@ class VaultNotifier extends AsyncNotifier<List<VaultEntry>> {
     required String title,
     required String username,
     required String password,
-    required String url,
+    required List<String> urls,
     required String notes,
     required EntryCategory category,
     TotpConfig? totp,
@@ -77,7 +77,7 @@ class VaultNotifier extends AsyncNotifier<List<VaultEntry>> {
       title: title,
       username: username,
       password: password,
-      url: url,
+      urls: urls,
       notes: notes,
       category: category,
       favorite: favorite,
@@ -99,7 +99,7 @@ class VaultNotifier extends AsyncNotifier<List<VaultEntry>> {
     required String title,
     required String username,
     required String password,
-    required String url,
+    required List<String> urls,
     required String notes,
     required EntryCategory category,
     TotpConfig? totp,
@@ -113,7 +113,7 @@ class VaultNotifier extends AsyncNotifier<List<VaultEntry>> {
           e.withNewPassword(password, now).copyWith(
                 title: title,
                 username: username,
-                url: url,
+                urls: urls,
                 notes: notes,
                 category: category,
                 totp: () => totp,
@@ -243,7 +243,7 @@ final filteredEntriesProvider = Provider<List<VaultEntry>>((ref) {
     if (needle.isEmpty) return true;
     return e.title.toLowerCase().contains(needle) ||
         e.username.toLowerCase().contains(needle) ||
-        e.url.toLowerCase().contains(needle);
+        e.urls.any((address) => address.toLowerCase().contains(needle));
   }).toList();
 
   switch (query.sort) {

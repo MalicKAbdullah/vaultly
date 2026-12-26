@@ -13,7 +13,7 @@ VaultEntry storedPasskey({
       id: id,
       title: rpId,
       username: 'alice',
-      url: rpId,
+      urls: [rpId],
       category: EntryCategory.passkey,
       favorite: favorite,
       passkey: PasskeyCredential(

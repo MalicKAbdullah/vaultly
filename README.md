@@ -29,7 +29,8 @@ Vaultly is a free, open-source password manager for Android. Your passwords stay
 
 ## Features
 
-- **Autofill**: fill logins, cards and addresses in apps and browsers. A sign-in is offered only the accounts saved for that site or app, and one pick can cover the password and code pages that follow.
+- **Autofill**: fill logins, cards and addresses in apps and browsers. A sign-in is offered only the accounts saved for that site or app, and one pick can cover the password and code pages that follow. Sign-up forms are offered a strong password, and any site or app can be set to never offer.
+- **One login, several places**: keep every website and app that shares an account on one entry.
 - **Unlock**: one master password, with your fingerprint if you want it. Vaultly locks itself after 1, 2, 5 or 10 minutes.
 - **2FA codes**: time-based codes stored next to the password and filled into code fields.
 - **Passkeys**: save and use them on Android 14 and newer.

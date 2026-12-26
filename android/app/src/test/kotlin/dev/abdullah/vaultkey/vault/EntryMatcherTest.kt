@@ -9,7 +9,7 @@ class EntryMatcherTest {
     private val matcher = EntryMatcher(bundledSites)
 
     private fun record(id: String, url: String, title: String = id) =
-        VaultRecord(id, title, "user-$id", "pw-$id", url, "login", null, false)
+        VaultRecord(id, title, "user-$id", "pw-$id", listOf(url), "login", null, false)
 
     private fun web(host: String, linked: Set<String> = emptySet()) = MatchTarget(host, null, linkedIds = linked)
     private fun app(pkg: String, hosts: Set<String> = emptySet(), linked: Set<String> = emptySet()) =

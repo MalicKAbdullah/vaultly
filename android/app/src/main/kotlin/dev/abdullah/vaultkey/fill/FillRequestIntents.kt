@@ -57,7 +57,18 @@ object FillRequestIntents {
         putParcelableArrayListExtra(EXTRA_PASSWORD_IDS, ArrayList(fields.passwords))
         putParcelableArrayListExtra(EXTRA_CODE_IDS, ArrayList(fields.codes))
         putSection(this, FormKind.LOGIN, ArrayList(), ArrayList())
+        putNewPasswords(this, emptyList())
     }
+
+    private const val EXTRA_NEW_PASSWORD_IDS = "vaultly_new_password_ids"
+
+    /** Makes [intent] a request for a generated password to put into [ids]. */
+    fun putNewPasswords(intent: Intent, ids: List<AutofillId>): Intent =
+        intent.putParcelableArrayListExtra(EXTRA_NEW_PASSWORD_IDS, ArrayList(ids))
+
+    /** The fields [putNewPasswords] stored; empty for every other request. */
+    @Suppress("DEPRECATION")
+    fun newPasswords(intent: Intent): List<AutofillId> = intent.getParcelableArrayListExtra(EXTRA_NEW_PASSWORD_IDS)!!
 
     fun target(intent: Intent): RequestTarget {
         val pkg = intent.getStringExtra(EXTRA_PACKAGE)!!

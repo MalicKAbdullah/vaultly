@@ -28,7 +28,7 @@ class FillSessionTest {
         val pw = "secret".toCharArray()
         FillSession.arm(
             null, "e1", "me@x.com", "me@x.com".toCharArray(), pw, null,
-            SessionScope.begunOn(begunOn, url, bundledSites),
+            SessionScope.begunOn(begunOn, listOf(url), bundledSites),
         )
     }
 
@@ -79,7 +79,7 @@ class FillSessionTest {
     @Test fun `wipe zeroes the secrets and ends the session`() {
         val pw = "secret".toCharArray()
         val user = "me".toCharArray()
-        FillSession.arm(null, "e1", "me", user, pw, null, SessionScope.begunOn(web("a.com"), "a.com", bundledSites))
+        FillSession.arm(null, "e1", "me", user, pw, null, SessionScope.begunOn(web("a.com"), listOf("a.com"), bundledSites))
         FillSession.wipe()
         assertTrue(pw.all { it == '\u0000' } && user.all { it == '\u0000' })
         assertNull(FillSession.current(web("a.com")))
@@ -87,8 +87,8 @@ class FillSessionTest {
 
     @Test fun `arming another entry wipes the first`() {
         val first = "one".toCharArray()
-        FillSession.arm(null, "e1", "a", "a".toCharArray(), first, null, SessionScope.begunOn(web("a.com"), "a.com", bundledSites))
-        FillSession.arm(null, "e2", "b", "b".toCharArray(), "two".toCharArray(), null, SessionScope.begunOn(web("b.com"), "b.com", bundledSites))
+        FillSession.arm(null, "e1", "a", "a".toCharArray(), first, null, SessionScope.begunOn(web("a.com"), listOf("a.com"), bundledSites))
+        FillSession.arm(null, "e2", "b", "b".toCharArray(), "two".toCharArray(), null, SessionScope.begunOn(web("b.com"), listOf("b.com"), bundledSites))
         assertTrue(first.all { it == '\u0000' })
         assertEquals("e2", FillSession.liveEntryId())
         assertFalse(FillSession.current(web("a.com")) != null)

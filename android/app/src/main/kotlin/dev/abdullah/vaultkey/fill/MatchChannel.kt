@@ -22,15 +22,17 @@ class MatchChannel(private val context: Context) : MethodChannel.MethodCallHandl
         private val worker = Executors.newSingleThreadExecutor()
     }
 
-    private class Entry(override val id: String, override val title: String, override val url: String) : Matchable
+    private class Entry(override val id: String, override val title: String, override val urls: List<String>) : Matchable
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         if (call.method != "rank") return result.notImplemented()
         val host = call.argument<String>("domain")
         val cleartext = call.argument<Boolean>("cleartext")!!
         val packageName = call.argument<String>("package")
-        val entries = call.argument<List<Map<String, String>>>("entries")!!
-            .map { Entry(it["id"]!!, it["title"]!!, it["url"]!!) }
+        val entries = call.argument<List<Map<String, Any>>>("entries")!!.map {
+            @Suppress("UNCHECKED_CAST")
+            Entry(it["id"] as String, it["title"] as String, it["urls"] as List<String>)
+        }
         val main = Handler(Looper.getMainLooper())
         // Reads the site lists and asks the package manager.
         worker.execute {

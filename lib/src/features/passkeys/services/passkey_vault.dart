@@ -83,7 +83,7 @@ abstract final class PasskeyVault {
       id: id,
       title: request.rpName,
       username: request.userName,
-      url: request.rpId,
+      urls: [request.rpId],
       category: EntryCategory.passkey,
       favorite: replaced?.favorite ?? false,
       passkey: PasskeyCredential(

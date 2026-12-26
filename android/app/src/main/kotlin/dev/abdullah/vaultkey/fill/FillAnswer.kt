@@ -38,7 +38,7 @@ object FillAnswer {
                 FillSession.arm(
                     activity, record.id, record.username.ifEmpty { record.title },
                     record.username.toCharArray(), record.password.toCharArray(), totp,
-                    SessionScope.begunOn(target, record.url, Sites.get(activity)),
+                    SessionScope.begunOn(target, record.urls, Sites.get(activity)),
                 )
             }
             if (fields.passwords.isNotEmpty() && totp != null && settings.copyCode) {

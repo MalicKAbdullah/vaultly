@@ -2,6 +2,7 @@ import 'package:core_theme/core_theme.dart';
 import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:vaultkey/src/core/di.dart';
 import 'package:vaultkey/src/core/interfaces/autofill_bridge.dart';
 import 'package:vaultkey/src/core/ui/vault_ui.dart';
 import 'package:vaultkey/src/features/autofill/providers/autofill_providers.dart';
@@ -49,7 +50,7 @@ class _AutofillPickerScreenState extends ConsumerState<AutofillPickerScreen> {
       builder: (context) => AlertDialog(
         title: Text('Use ${entry.title} here?'),
         content: Text(
-          '${entry.url.isEmpty ? 'It does not say which site it is for.' : 'It is saved for ${entry.url}.'}'
+          '${entry.urls.isEmpty ? 'It does not say which site it is for.' : 'It is saved for ${entry.urls.join(', ')}.'}'
           ' Fill it only if you trust ${request.targetLabel}.'
           '${request.cleartext ? ' This page is not encrypted: others on the network could read what you fill.' : ''}',
         ),
@@ -106,6 +107,12 @@ class _AutofillPickerScreenState extends ConsumerState<AutofillPickerScreen> {
           onPressed: _cancel,
         ),
       ),
+      bottomNavigationBar: SafeArea(
+        child: TextButton(
+          onPressed: ref.read(autofillBridgeProvider).neverOfferHere,
+          child: const Text('Never offer here'),
+        ),
+      ),
       body: ref.watch(autofillPlanProvider).when(
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (_, __) => const Padding(
@@ -138,7 +145,7 @@ class _AutofillPickerScreenState extends ConsumerState<AutofillPickerScreen> {
               if (plan.answerable.contains(e.id) &&
                   (e.title.toLowerCase().contains(needle) ||
                       e.username.toLowerCase().contains(needle) ||
-                      e.url.toLowerCase().contains(needle)))
+                      e.urls.any((a) => a.toLowerCase().contains(needle))))
                 e,
           ];
 
@@ -206,7 +213,7 @@ class _AutofillPickerScreenState extends ConsumerState<AutofillPickerScreen> {
                             title: entry.title,
                             subtitle: [
                               if (entry.username.isNotEmpty) entry.username,
-                              if (entry.url.isNotEmpty) entry.url,
+                              ...entry.urls,
                             ].join(' · '),
                             showChevron: true,
                             onTap: () => _pick(entry, plan, request),

@@ -62,7 +62,7 @@ void main() {
     // Still pending while the window closes, so the router stays here.
     expect(container.read(pendingSaveProvider).valueOrNull, isNotNull);
     final saved = container.read(vaultEntriesProvider).requireValue.single;
-    expect((saved.title, saved.username, saved.password, saved.url),
+    expect((saved.title, saved.username, saved.password, saved.urls.single),
         ('a.com', 'ada', 'pw', 'a.com'));
     expect(bridge.finishedSaves, ['Saved to Vaultly']);
     expect(bridge.linkedEntries, [saved.id]);

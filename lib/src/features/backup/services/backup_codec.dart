@@ -57,8 +57,9 @@ final class BackupCodec {
 
   static const String format = 'vaultkey.backup';
 
-  /// Tracks the vault format, so a Vaultly too old to keep every field
-  /// refuses the backup instead of restoring it with fields missing.
+  /// The newest backup this Vaultly restores. It tracks the vault format,
+  /// so a Vaultly too old to keep every field refuses the backup instead of
+  /// restoring it with fields missing.
   static const int formatVersion = VaultRepository.formatVersion;
   static const int minPassphraseLength = 8;
 
@@ -78,7 +79,7 @@ final class BackupCodec {
 
     return jsonEncode({
       'format': format,
-      'formatVersion': formatVersion,
+      'formatVersion': VaultRepository.formatFor(entries),
       'appVersion': await _appVersion(),
       'createdAt': createdAt.toUtc().toIso8601String(),
       'entryCount': entries.length,
