@@ -14,14 +14,9 @@ One safe place for your passwords, passkeys, cards and two-factor codes, ready t
 
 <table>
   <tr>
-    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/1-dark.webp"><img src="docs/screenshots/1-light.webp" alt="The Vaultly list of saved logins, cards and notes." width="100%"></picture></td>
-    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/2-dark.webp"><img src="docs/screenshots/2-light.webp" alt="One saved login showing its username, hidden password and current 2FA code." width="100%"></picture></td>
-    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/3-dark.webp"><img src="docs/screenshots/3-light.webp" alt="Vaultly offering two saved logins on a sign-in page in Chrome." width="100%"></picture></td>
-  </tr>
-  <tr>
-    <td align="center">Vault list</td>
-    <td align="center">Login with 2FA code</td>
-    <td align="center">Autofill on a sign-in page</td>
+    <td width="33%"><img src="docs/pictures/1.webp" alt="Vaultly: All your passwords, one safe place" width="100%"></td>
+    <td width="33%"><img src="docs/pictures/2.webp" alt="Vaultly: Fills in your login for you" width="100%"></td>
+    <td width="33%"><img src="docs/pictures/3.webp" alt="Vaultly: Two-factor codes live here too" width="100%"></td>
   </tr>
 </table>
 
@@ -43,14 +38,9 @@ Vaultly is a free, open-source password manager for Android. Your passwords stay
 
 <table>
   <tr>
-    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/4-dark.webp"><img src="docs/screenshots/4-light.webp" alt="The Vault Health screen listing weak, reused and old passwords." width="100%"></picture></td>
-    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/5-dark.webp"><img src="docs/screenshots/5-light.webp" alt="The password generator with length and character options." width="100%"></picture></td>
-    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/6-dark.webp"><img src="docs/screenshots/6-light.webp" alt="Saved payment cards and identities in the vault." width="100%"></picture></td>
-  </tr>
-  <tr>
-    <td align="center">Vault health</td>
-    <td align="center">Password generator</td>
-    <td align="center">Cards and identities</td>
+    <td width="33%"><img src="docs/pictures/4.webp" alt="Vaultly: Strong passwords, made for you" width="100%"></td>
+    <td width="33%"><img src="docs/pictures/5.webp" alt="Vaultly: Cards, addresses and notes too" width="100%"></td>
+    <td width="33%"><img src="docs/pictures/6.webp" alt="Vaultly: See which passwords to fix" width="100%"></td>
   </tr>
 </table>
 
