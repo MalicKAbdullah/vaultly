@@ -17,7 +17,8 @@ Terms:
 5. An entry that does not belong here fills only after the sheet has named both sides and the user chose "Always use here" or "Use once".
 6. Asking again for a step that was just filled shows the list, even for a single entry. A remembered choice can be removed: touch and hold it in the sheet.
 7. Only fields of the group the user is in are filled: never another form on the page, never a frame from another site.
-8. A field Vaultly holds nothing for gets no chip.
+8. A field Vaultly holds nothing for gets no chip, except a new-password field, which is offered a generated password.
+9. A site or app listed under "Never offer here" gets no chip and no offer to save.
 
 ## Situations
 
@@ -33,8 +34,8 @@ Terms:
 | Username or email page | Vaultly | The username only; the account is ready for the next page | As above |
 | Password page | Continue as ‹account›, or Vaultly | The password | As above |
 | 2FA page | Continue as ‹account› · code, or Vaultly | The current code; only entries with a 2FA secret are listed | Not used |
-| Sign-up (every password field is for a new password) | None; after submitting, "Save to Vaultly?" | Nothing | Offers to save when the app asks |
-| Change password | Vaultly on the current password, none on the new ones; after submitting, "Update password?" | The current password only | Not used |
+| Sign-up (every password field is for a new password) | Strong password, on the password fields (Android 9+); after submitting, "Save to Vaultly?" | The generator, with no unlock; "Use this password" fills every new-password field | Offers to save when the app asks |
+| Change password | Vaultly on the current password, Strong password on the new ones; after submitting, "Update password?" | The current password, or the generator | Not used |
 | Card form | Vaultly | The only card fills, several are listed | Not used |
 | Address form | Vaultly | The only identity fills, several are listed | Not used |
 | Search box or other field that is not one of the above | None | Nothing | Not used |
@@ -49,7 +50,24 @@ A lone email field carries no sign of what it is for, so a newsletter box and th
 | Page in a browser on the trusted list | The host the browser reports. The list pins package name and signing certificate |
 | Native app | Package name and signing certificate, plus the websites Android verified for it |
 | WebView inside an app, or a browser not on the trusted list | The app, narrowed by the page it says it shows. That page proves nothing, so it never adds an entry; it only rules out logins saved for other sites. The app's own login is offered on its own screens and on pages of the websites Android verified for it. A choice made there holds for that page only |
+| Page an app shows, listed on an entry that is also saved for that app | Listed, never filled alone, if the user has picked that entry on the app's own screens before (kept per signing certificate) |
 | Page loaded over `http` | As above, marked as not encrypted. A login saved for `https`, or without a scheme, does not belong here; the sheet names the page as `http://…` and fills one only after "Always use here" or "Use once" |
+
+## Never offer here
+
+The choice is on the sheet the chip opens, on the generator screen, and behind a long press on a keyboard chip (with a question first). Vaultly's Settings lists every place and removes it.
+
+| Chosen on | What it covers |
+|---|---|
+| A page in a trusted browser | That one host, `http` and `https`. Not its subdomains or other hosts of the same company |
+| An app's own screens | That app, and every page it shows |
+| A page an app shows | That host in that app only |
+
+A covered place gets no chip, no generated password and no offer to save. "Autofill" from a field's own long-press menu still answers, because the user is asking. Credential Manager is not affected: the app or page opens that sheet itself.
+
+## Several sites and apps
+
+An entry holds any number of websites and apps. The first is the main one; an app is `androidapp://<package>`. Each address is judged by the rules below on its own, `http` and `https` included, and the entry takes its best match.
 
 ## Which entries belong
 
@@ -64,6 +82,10 @@ In this order, and for no other reason:
 
 An entry's title, an app's name, words inside a package name and an email address used as a username are not evidence.
 
+## How long a pick stays ready
+
+For two minutes a picked account answers the next pages of the same sign-in: the same app with the same signing certificate, or the same site. For an entry with several websites it reaches only those of the page it was picked on; its other sites and apps take a pick of their own.
+
 ## Which fields count
 
 Only standard declarations: Android autofill hints, HTML `autocomplete` and `type`, Chrome's own field type, and the Android input type. Names, ids and labels are not read. The one structural rule: a single undeclared text field in the same container as the password is its username.
@@ -75,6 +97,8 @@ Chrome ignores the phone's autofill setting until the user picks *Settings → A
 ## Saving
 
 A browser says when a form was submitted, so Vaultly offers to save then. Leaving a half-typed page is not a submit. An app that replaces its login screen inside one activity sends no such signal, so there the fields disappearing counts.
+
+Android offers to save only when a field differs from what autofill put there. Vaultly marks the value of every new-password field so that a generated password counts as new, and removes the mark when it reads the submitted login.
 
 A submitted password updates an entry only when that entry is saved for this place. An entry that is here only because the user chose it holds another site's login, so the submitted one is offered as a new entry.
 

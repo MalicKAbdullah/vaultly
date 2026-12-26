@@ -11,11 +11,14 @@ import 'package:vaultkey/src/core/di.dart';
 import 'package:vaultkey/src/core/interfaces/totp_arguments.dart';
 import 'package:vaultkey/src/core/router/app_router.dart';
 import 'package:vaultkey/src/core/ui/vault_ui.dart';
+import 'package:vaultkey/src/features/autofill/providers/autofill_providers.dart';
 import 'package:vaultkey/src/features/generator/widgets/strength_meter.dart';
 import 'package:vaultkey/src/features/passkeys/screens/passkey_detail_screen.dart';
 import 'package:vaultkey/src/features/totp/widgets/totp_code_card.dart';
+import 'package:vaultkey/src/features/vault/models/entry_address.dart';
 import 'package:vaultkey/src/features/vault/models/vault_entry.dart';
 import 'package:vaultkey/src/features/vault/providers/vault_providers.dart';
+import 'package:vaultkey/src/features/vault/widgets/detail_action_buttons.dart';
 import 'package:vaultkey/src/features/vault/widgets/detail_field_card.dart';
 
 /// One entry: who it is, the fields with reveal and copy, its two-factor
@@ -51,7 +54,7 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
           title: entry.title,
           username: entry.username,
           password: entry.password,
-          url: entry.url,
+          url: entry.websites.first,
           totp: totp == null ? null : totpArguments(totp),
         );
     _readyTimer?.cancel();
@@ -59,7 +62,7 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
       if (mounted) setState(() => _ready = false);
     });
     if (mounted) setState(() => _ready = true);
-    await _openUrl(entry.url);
+    await _openUrl(entry.websites.first);
   }
 
   Future<void> _endSession() async {
@@ -109,6 +112,9 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
     final now = ref.watch(clockProvider).now();
     final date = DateFormat('d MMM yyyy');
 
+    // Names for app addresses; the package stands in until they arrive.
+    final apps = ref.watch(installedAppsProvider).valueOrNull ?? const {};
+
     final fields = <Widget>[
       if (entry.username.isNotEmpty)
         DetailFieldCard(
@@ -136,27 +142,35 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
             onPressed: () => setState(() => _revealed = !_revealed),
           ),
         ),
-      if (entry.url.isNotEmpty)
-        DetailFieldCard(
-          label: 'Website',
-          value: entry.url,
-          onCopy: () => _copyPlain(entry.url, 'Website'),
-          extraAction: IconButton(
-            tooltip: 'Open website',
-            icon: Icon(
-              Icons.open_in_new_rounded,
-              size: 20,
-              color: c.textSecondary,
+      for (final address in entry.urls)
+        if (EntryAddress.appPackage(address) case final package?)
+          DetailFieldCard(
+            label: 'App',
+            value: EntryAddress.appName(apps, package),
+            onCopy: () => _copyPlain(package, 'App'),
+          )
+        else
+          DetailFieldCard(
+            label: 'Website',
+            value: address,
+            onCopy: () => _copyPlain(address, 'Website'),
+            extraAction: IconButton(
+              tooltip: 'Open website',
+              icon: Icon(
+                Icons.open_in_new_rounded,
+                size: 20,
+                color: c.textSecondary,
+              ),
+              onPressed: () => _openUrl(address),
             ),
-            onPressed: () => _openUrl(entry.url),
           ),
-        ),
     ];
 
     final card = entry.card;
     final identity = entry.identity;
     final cardNumber = card == null ? '' : card.number;
-    final canSignIn = entry.url.isNotEmpty && entry.password.isNotEmpty;
+    final website = entry.websites.firstOrNull;
+    final canSignIn = website != null && entry.password.isNotEmpty;
 
     Widget revealButton(String what, bool shown, VoidCallback toggle) =>
         IconButton(
@@ -328,7 +342,7 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
           ),
           if (cardNumber.isNotEmpty ||
               entry.password.isNotEmpty ||
-              entry.url.isNotEmpty) ...[
+              website != null) ...[
             const SizedBox(height: AppSpacing.lg),
             DetailActionButtons(
               children: [
@@ -357,12 +371,12 @@ class _EntryDetailScreenState extends ConsumerState<EntryDetailScreen> {
                     variant: VaultButtonVariant.secondary,
                     onPressed: () => _copySensitive(entry.password, 'Password'),
                   ),
-                if (entry.url.isNotEmpty && !canSignIn)
+                if (website != null && !canSignIn)
                   VaultButton(
                     label: 'Open site',
                     icon: Icons.open_in_new_rounded,
                     variant: VaultButtonVariant.secondary,
-                    onPressed: () => _openUrl(entry.url),
+                    onPressed: () => _openUrl(website),
                   ),
               ],
             ),
@@ -532,40 +546,6 @@ class _HistoryTileState extends State<_HistoryTile> {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// Side by side when every label fits on one line; stacked full-width when
-/// narrow screens or enlarged text would force a label to truncate.
-class DetailActionButtons extends StatelessWidget {
-  const DetailActionButtons({super.key, required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final stacked = children.length > 1 &&
-        (MediaQuery.textScalerOf(context).scale(1) > 1.1 ||
-            MediaQuery.sizeOf(context).width < 400);
-    if (!stacked) {
-      return Row(
-        children: [
-          for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) const SizedBox(width: AppSpacing.smd),
-            Expanded(child: children[i]),
-          ],
-        ],
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) const SizedBox(height: AppSpacing.smd),
-          children[i],
-        ],
-      ],
     );
   }
 }

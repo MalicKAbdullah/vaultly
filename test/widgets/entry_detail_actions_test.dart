@@ -2,7 +2,7 @@ import 'package:core_theme/core_theme.dart';
 import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vaultkey/src/features/vault/screens/entry_detail_screen.dart';
+import 'package:vaultkey/src/features/vault/widgets/detail_action_buttons.dart';
 
 void main() {
   for (final width in [360.0, 390.0]) {

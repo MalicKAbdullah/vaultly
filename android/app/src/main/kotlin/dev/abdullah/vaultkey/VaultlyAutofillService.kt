@@ -26,6 +26,9 @@ import dev.abdullah.vaultkey.fill.FillRequestIntents
 import dev.abdullah.vaultkey.fill.FillSession
 import dev.abdullah.vaultkey.fill.FormKind
 import dev.abdullah.vaultkey.fill.LoginFields
+import dev.abdullah.vaultkey.fill.NeverOffer
+import dev.abdullah.vaultkey.fill.NeverOfferActivity
+import dev.abdullah.vaultkey.fill.SubmittedValue
 import dev.abdullah.vaultkey.fill.ParsedForm
 import dev.abdullah.vaultkey.fill.InlineChips
 import dev.abdullah.vaultkey.fill.PendingSave
@@ -120,6 +123,8 @@ class VaultlyAutofillService : AutofillService() {
             page = parsed.page,
             allowlist = BrowserAllowlist.get(this),
         )
+        // Asked for from the field's own menu, Vaultly answers anyway.
+        if (!explicit && NeverOffer(this).covers(target)) return null
         return if (parsed.kind == FormKind.LOGIN) {
             respondWithLogin(request, parsed, target)
         } else {
@@ -131,9 +136,11 @@ class VaultlyAutofillService : AutofillService() {
     private fun respondWithLogin(request: FillRequest, parsed: ParsedForm<ViewFieldNode>, target: RequestTarget): FillResponse? {
         val fields = parsed.login.map { it.autofillId!! }
         val saveInfo = saveInfo(parsed, target)
+        // A password is offered only where Vaultly can save it afterwards.
+        val newPasswords = if (saveInfo == null) emptyList() else parsed.newPasswords.map { it.autofillId!! }
         if (fields.all.isEmpty() && saveInfo == null) return null
         val response = FillResponse.Builder()
-        if (fields.all.isNotEmpty()) addLoginChips(response, InlineChips.of(this, request), target, fields)
+        addLoginChips(response, InlineChips.of(this, request), target, fields, newPasswords)
         if (saveInfo != null) response.setSaveInfo(saveInfo)
         return response.build()
     }
@@ -143,26 +150,43 @@ class VaultlyAutofillService : AutofillService() {
         chips: InlineChips?,
         target: RequestTarget,
         fields: LoginFields<AutofillId>,
+        newPasswords: List<AutofillId>,
     ) {
         var datasets = 0
-        fun add(label: String, chipLabel: String, activity: Class<out Activity>) {
-            val intent = FillRequestIntents.forRequest(this, activity, target, fields)
+        fun add(label: String, chipLabel: String, ids: List<AutofillId>, intent: Intent) {
             response.addDataset(
                 DatasetFactory.locked(
-                    this, label, fields.all, DatasetFactory.authIntent(this, intent),
-                    chips?.takeIf { it.hasRoom(datasets) }?.chip(datasets, chipLabel),
+                    this, label, ids, DatasetFactory.authIntent(this, intent),
+                    chips?.takeIf { it.hasRoom(datasets) }?.chip(datasets, chipLabel, neverOffer(target)),
                 ),
             )
             datasets++
         }
-        // With the chosen account armed for this page, "Continue as" comes first.
-        FillSession.current(target)?.takeIf { it.canAnswer(fields) }?.let {
-            val codeOnly = fields.usernames.isEmpty() && fields.passwords.isEmpty()
-            add("Continue as ${it.label}${if (codeOnly) " · code" else ""}", it.label, FillSessionActivity::class.java)
+        fun request(activity: Class<out Activity>) = FillRequestIntents.forRequest(this, activity, target, fields)
+        if (fields.all.isNotEmpty()) {
+            // With the chosen account armed for this page, "Continue as" comes first.
+            FillSession.current(target)?.takeIf { it.canAnswer(fields) }?.let {
+                val codeOnly = fields.usernames.isEmpty() && fields.passwords.isEmpty()
+                add("Continue as ${it.label}${if (codeOnly) " · code" else ""}", it.label, fields.all, request(FillSessionActivity::class.java))
+            }
+            // Locked chips never name an account.
+            add("Vaultly", "Vaultly", fields.all, request(unlockActivity()))
         }
-        // Locked chips never name an account.
-        add("Vaultly", "Vaultly", unlockActivity())
+        if (newPasswords.isNotEmpty()) {
+            val intent = request(AutofillRequestActivity::class.java)
+            FillRequestIntents.putNewPasswords(intent, newPasswords)
+            add("Create a strong password", "Strong password", newPasswords, intent)
+        }
     }
+
+    /** What a long press on a keyboard chip opens. */
+    private fun neverOffer(target: RequestTarget): PendingIntent = PendingIntent.getActivity(
+        this, 0,
+        FillRequestIntents.forRequest(
+            this, NeverOfferActivity::class.java, target, LoginFields(emptyList(), emptyList(), emptyList()),
+        ),
+        PendingIntent.FLAG_IMMUTABLE,
+    )
 
     /**
      * Fingerprint users get the sheet that fills without starting Flutter;
@@ -182,6 +206,7 @@ class VaultlyAutofillService : AutofillService() {
         // A browser says when a form is submitted. An app that swaps screens
         // inside one activity does not: its fields disappearing is the sign.
         if (target is RequestTarget.App) save.setFlags(SaveInfo.FLAG_SAVE_ON_ALL_VIEWS_INVISIBLE)
+        SubmittedValue.markNewPasswords(save, parsed.newPasswords.map { it.autofillId!! })
         // Only a field the user can type in: Android takes any watched field
         // that Vaultly did not fill as a change worth saving, and password
         // pages carry the account of the page before in a hidden one.
@@ -210,7 +235,7 @@ class VaultlyAutofillService : AutofillService() {
             DatasetFactory.locked(
                 this, "Vaultly", ids, DatasetFactory.authIntent(this, intent),
                 // A keyboard that asked for inline suggestions shows only those.
-                InlineChips.of(this, request)?.takeIf { it.hasRoom(0) }?.chip(0, "Vaultly"),
+                InlineChips.of(this, request)?.takeIf { it.hasRoom(0) }?.chip(0, "Vaultly", neverOffer(target)),
             ),
         ).build()
     }

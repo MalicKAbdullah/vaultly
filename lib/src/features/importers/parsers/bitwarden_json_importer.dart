@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:vaultkey/src/features/importers/models/imported_item.dart';
 import 'package:vaultkey/src/features/importers/parsers/csv_importers.dart';
 import 'package:vaultkey/src/features/importers/parsers/import_text.dart';
+import 'package:vaultkey/src/features/vault/models/entry_address.dart';
 import 'package:vaultkey/src/features/vault/models/card_details.dart';
 import 'package:vaultkey/src/features/vault/models/identity_details.dart';
 import 'package:vaultkey/src/features/vault/models/vault_entry.dart';
@@ -90,13 +91,10 @@ abstract final class BitwardenJsonImporter {
         final title = ImportText.title(name, uris.firstOrNull ?? '');
         return ImportedItem(
           title: title,
-          url: uris.firstOrNull ?? '',
+          urls: EntryAddress.clean(uris),
           username: str(login, 'username'),
           password: str(login, 'password'),
-          notes: ImportText.joinNotes([
-            ...extras,
-            if (uris.length > 1) 'Other websites: ${uris.skip(1).join(', ')}',
-          ]),
+          notes: ImportText.joinNotes(extras),
           favorite: favorite,
           totp: CsvImporters.parseTotpCell(
             str(login, 'totp'),

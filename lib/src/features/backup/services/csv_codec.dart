@@ -5,23 +5,36 @@ import 'package:vaultkey/src/features/vault/models/vault_entry.dart';
 /// (`name,url,username,password,note,totp`) plus the RFC-4180 reader the
 /// importers share.
 abstract final class CsvCodec {
-  /// Exports entries as plain CSV (name,url,username,password,note,totp).
+  /// The column holding an entry's second and later addresses, one per line.
+  /// Other managers ignore it and keep `url`.
+  static const String moreUrlsColumn = 'more_urls';
+
+  /// Exports entries as plain CSV (name,url,username,password,note,totp,
+  /// plus [moreUrlsColumn] when an entry has several addresses).
   /// Two-factor secrets travel as otpauth URIs so other managers import
   /// them with their parameters intact. Passkeys are left out: a private
   /// key never leaves Vaultly unencrypted, and CSV has no column for one.
   /// Card and identity details have no column either; they go in the note
   /// as `Label: value` lines, which every manager keeps.
   static String export(List<VaultEntry> entries) {
-    final buffer = StringBuffer('name,url,username,password,note,totp\r\n');
+    final several = entries.any((e) => e.urls.length > 1);
+    final buffer = StringBuffer('name,url,username,password,note,totp'
+        '${several ? ',$moreUrlsColumn' : ''}\r\n');
     for (final e in entries) {
       if (e.passkey != null) continue;
       final totp = e.totp == null
           ? ''
           : OtpauthParser.toUri(e.totp!, issuer: e.title, account: e.username);
       buffer.write(
-        [e.title, e.url, e.username, e.password, _note(e), totp]
-            .map(_escape)
-            .join(','),
+        [
+          e.title,
+          e.urls.isEmpty ? '' : e.urls.first,
+          e.username,
+          e.password,
+          _note(e),
+          totp,
+          if (several) e.urls.skip(1).join('\n'),
+        ].map(_escape).join(','),
       );
       buffer.write('\r\n');
     }

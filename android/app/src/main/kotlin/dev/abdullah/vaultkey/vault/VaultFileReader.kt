@@ -47,7 +47,7 @@ data class VaultRecord(
     override val title: String,
     val username: String,
     val password: String,
-    override val url: String,
+    override val urls: List<String>,
     val category: String,
     val totp: TotpParams?,
     val hasPasskey: Boolean,
@@ -64,8 +64,12 @@ object VaultFileReader {
     private const val SALT_LENGTH = 32
     private const val NONCE_LENGTH = 12
     private const val TAG_BITS = 128
-    /** Format 2 added card and identity details; the fields read here are the same in 1 and 2. */
-    private const val NEWEST_FORMAT = 2
+    /**
+     * Format 2 added card and identity details, format 3 `moreUrls`, an
+     * entry's second and later addresses. A file carries the oldest format
+     * that holds everything in it.
+     */
+    private const val NEWEST_FORMAT = 3
 
     /** Where Flutter's `getApplicationDocumentsDirectory()` keeps the vault on Android. */
     fun file(context: Context): File = File(context.getDir("flutter", Context.MODE_PRIVATE), FILE_NAME)
@@ -105,13 +109,19 @@ object VaultFileReader {
         }
     }
 
+    private fun urls(e: JSONObject): List<String> {
+        val more = e.optJSONArray("moreUrls")
+        val rest = if (more == null) emptyList() else List(more.length()) { more.getString(it) }
+        return (listOf(e.getString("url")) + rest).filter { it.isNotEmpty() }
+    }
+
     /** One entry in the shape Dart's `VaultEntry.toJson` writes. */
     fun record(e: JSONObject) = VaultRecord(
         id = e.getString("id"),
         title = e.getString("title"),
         username = e.getString("username"),
         password = e.getString("password"),
-        url = e.getString("url"),
+        urls = urls(e),
         category = e.getString("category"),
         totp = e.optJSONObject("totp")?.let { t ->
             TotpParams(

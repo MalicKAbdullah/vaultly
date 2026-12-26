@@ -1,0 +1,1 @@
+Create a strong password right on a sign-up form and save it when you submit. One login can now hold several websites and apps. Choose Never offer here for any site or app, and undo it in Settings. The Copy password button is no longer cut off. Once a login has a second address, your other phones need Vaultly 1.14.0 to sync or restore it.

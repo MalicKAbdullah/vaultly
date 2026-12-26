@@ -6,9 +6,11 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.view.autofill.AutofillManager
+import dev.abdullah.vaultkey.fill.AppLabel
 import dev.abdullah.vaultkey.fill.ChromeAutofill
 import dev.abdullah.vaultkey.fill.FillSession
 import dev.abdullah.vaultkey.fill.FixTarget
+import dev.abdullah.vaultkey.fill.NeverOffer
 import dev.abdullah.vaultkey.fill.RememberedChoices
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -38,12 +40,35 @@ class AutofillChannel(
                 result.success(ChromeAutofill.openSettings(activity, call.argument<String>("package")!!))
             "forgetFillState" -> {
                 RememberedChoices(activity).clear()
+                NeverOffer(activity).clear()
                 FillSession.wipe()
                 FixTarget.end()
                 result.success(null)
             }
+            "neverOffered" -> result.success(
+                NeverOffer(activity).places().map { place ->
+                    mapOf(
+                        "key" to place.key,
+                        "host" to place.host,
+                        "app" to place.packageName?.let { AppLabel.of(activity, it) },
+                    )
+                },
+            )
+            "offerAgain" -> {
+                NeverOffer(activity).remove(call.argument<String>("key")!!)
+                result.success(null)
+            }
+            "installedApps" -> result.success(installedApps())
             else -> if (session == null) result.notImplemented() else session.handle(call, result)
         }
+    }
+
+    /** The apps on the home screen, to save a login for one: package name to label. */
+    private fun installedApps(): Map<String, String> {
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val packages = activity.packageManager.queryIntentActivities(launcher, 0)
+            .map { it.activityInfo.packageName }
+        return (packages.toSet() - activity.packageName).associateWith { AppLabel.of(activity, it) }
     }
 
     private fun isAutofillSupported(): Boolean {

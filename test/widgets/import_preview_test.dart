@@ -17,11 +17,11 @@ void main() {
     items: [
       ImportedItem(
         title: 'GitHub',
-        url: 'https://github.com',
+        urls: ['https://github.com'],
         username: 'user@example.com',
         password: 'new-pw',
       ),
-      ImportedItem(title: 'Fresh', url: 'fresh.example', username: 'me'),
+      ImportedItem(title: 'Fresh', urls: ['fresh.example'], username: 'me'),
     ],
     authenticators: [
       ImportedAuthenticator(

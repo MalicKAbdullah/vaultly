@@ -33,7 +33,9 @@ class _AutofillSectionState extends ConsumerState<AutofillSection>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Coming back from the system settings screen — re-check the state.
     if (state == AppLifecycleState.resumed) {
-      ref.invalidate(autofillStatusProvider);
+      ref
+        ..invalidate(autofillStatusProvider)
+        ..invalidate(neverOfferedProvider);
     }
   }
 
@@ -144,7 +146,35 @@ class _AutofillSectionState extends ConsumerState<AutofillSection>
             ),
           ],
         ),
+        ..._neverOffered(c),
       ],
     );
+  }
+
+  /// The "Never offer here" choices, each with a way back.
+  List<Widget> _neverOffered(SuiteColors c) {
+    final places = ref.watch(neverOfferedProvider).valueOrNull;
+    if (places == null || places.isEmpty) return const [];
+    return [
+      const SizedBox(height: AppSpacing.md),
+      const SectionHeader(title: 'Never offer on'),
+      RowGroup(
+        separatorIndent: AppSpacing.md,
+        children: [
+          for (final place in places)
+            AppListRow(
+              title: place.label,
+              trailing: IconButton(
+                tooltip: 'Offer on ${place.label} again',
+                icon: Icon(Icons.close_rounded, color: c.textSecondary),
+                onPressed: () async {
+                  await ref.read(autofillBridgeProvider).offerAgain(place.key);
+                  ref.invalidate(neverOfferedProvider);
+                },
+              ),
+            ),
+        ],
+      ),
+    ];
   }
 }

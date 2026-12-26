@@ -35,7 +35,7 @@ class EntryTile extends StatelessWidget {
       entry.username,
       if (card != null) card.maskedLabel,
       if (identity != null) ...[identity.fullName, identity.email],
-      entry.url,
+      ...entry.urls,
     ].firstWhere((s) => s.isNotEmpty, orElse: () => entry.category.label);
     return InkWell(
       onTap: onTap,

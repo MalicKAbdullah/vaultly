@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:vaultkey/src/features/passkeys/models/passkey_credential.dart';
 import 'package:vaultkey/src/features/totp/models/totp_config.dart';
 import 'package:vaultkey/src/features/vault/models/card_details.dart';
+import 'package:vaultkey/src/features/vault/models/entry_address.dart';
 import 'package:vaultkey/src/features/vault/models/identity_details.dart';
 
 /// The kind of item stored in the vault.
@@ -67,7 +68,7 @@ final class VaultEntry {
     required this.passwordChangedAt,
     this.username = '',
     this.password = '',
-    this.url = '',
+    this.urls = const [],
     this.notes = '',
     this.category = EntryCategory.login,
     this.favorite = false,
@@ -83,7 +84,14 @@ final class VaultEntry {
         title: json['title'] as String,
         username: json['username'] as String? ?? '',
         password: json['password'] as String? ?? '',
-        url: json['url'] as String? ?? '',
+        urls: [
+          // `url` is the first address, `moreUrls` (format 3) the others.
+          for (final address in [
+            json['url'] as String? ?? '',
+            ...(json['moreUrls'] as List<dynamic>? ?? const []).cast<String>(),
+          ])
+            if (address.isNotEmpty) address,
+        ],
         notes: json['notes'] as String? ?? '',
         category: EntryCategory.parse(json['category'] as String?),
         favorite: json['favorite'] as bool? ?? false,
@@ -123,7 +131,12 @@ final class VaultEntry {
   final String title;
   final String username;
   final String password;
-  final String url;
+
+  /// Every website and app the login is for, the main one first.
+  final List<String> urls;
+
+  /// The [urls] a browser can open, in their order.
+  Iterable<String> get websites => urls.where(EntryAddress.isWebsite);
   final String notes;
   final EntryCategory category;
   final bool favorite;
@@ -154,7 +167,8 @@ final class VaultEntry {
         'title': title,
         'username': username,
         'password': password,
-        'url': url,
+        'url': urls.isEmpty ? '' : urls.first,
+        if (urls.length > 1) 'moreUrls': urls.sublist(1),
         'notes': notes,
         'category': category.name,
         'favorite': favorite,
@@ -172,7 +186,7 @@ final class VaultEntry {
     String? title,
     String? username,
     String? password,
-    String? url,
+    List<String>? urls,
     String? notes,
     EntryCategory? category,
     bool? favorite,
@@ -189,7 +203,7 @@ final class VaultEntry {
         title: title ?? this.title,
         username: username ?? this.username,
         password: password ?? this.password,
-        url: url ?? this.url,
+        urls: urls ?? this.urls,
         notes: notes ?? this.notes,
         category: category ?? this.category,
         favorite: favorite ?? this.favorite,
@@ -226,7 +240,7 @@ final class VaultEntry {
       other.title == title &&
       other.username == username &&
       other.password == password &&
-      other.url == url &&
+      listEquals(other.urls, urls) &&
       other.notes == notes &&
       other.category == category &&
       other.favorite == favorite &&
@@ -245,7 +259,7 @@ final class VaultEntry {
       title,
       username,
       password,
-      url,
+      Object.hashAll(urls),
       notes,
       category,
       favorite,

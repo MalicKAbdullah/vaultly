@@ -3,6 +3,7 @@ import 'package:vaultkey/src/features/importers/models/imported_item.dart';
 import 'package:vaultkey/src/features/importers/parsers/import_text.dart';
 import 'package:vaultkey/src/features/totp/models/totp_config.dart';
 import 'package:vaultkey/src/features/totp/services/otpauth_parser.dart';
+import 'package:vaultkey/src/features/vault/models/entry_address.dart';
 import 'package:vaultkey/src/features/vault/models/vault_entry.dart';
 
 /// A parsed CSV file: the header row and the data rows, with the UTF-8 byte
@@ -144,7 +145,11 @@ abstract final class CsvImporters {
       String cell(ImportField f) => _cell(row, mapping.columns[f]);
       final item = _loginItem(
         title: cell(ImportField.title),
-        url: cell(ImportField.url),
+        urls: [
+          cell(ImportField.url),
+          // Vaultly's own export: the other addresses, one per line.
+          ..._cell(row, table.indexOf(CsvCodec.moreUrlsColumn)).split('\n'),
+        ],
         username: cell(ImportField.username),
         password: cell(ImportField.password),
         notes: cell(ImportField.notes),
@@ -188,13 +193,10 @@ abstract final class CsvImporters {
           .toList();
       final item = _loginItem(
         title: cell('name'),
-        url: uris.isEmpty ? '' : uris.first,
+        urls: uris,
         username: cell('login_username'),
         password: cell('login_password'),
-        notes: ImportText.joinNotes([
-          notes,
-          if (uris.length > 1) 'Other websites: ${uris.skip(1).join(', ')}',
-        ]),
+        notes: notes,
         totpCell: cell('login_totp'),
         favorite: favorite,
         warnings: warnings,
@@ -219,7 +221,7 @@ abstract final class CsvImporters {
       final tags = cell('tags');
       final item = _loginItem(
         title: cell('title'),
-        url: cell('url').isNotEmpty ? cell('url') : cell('website'),
+        urls: [cell('url'), cell('website')],
         username: cell('username'),
         password: cell('password'),
         notes: ImportText.joinNotes([
@@ -242,7 +244,7 @@ abstract final class CsvImporters {
   /// A login item from raw cells, or null for a row with nothing to keep.
   static ImportedItem? _loginItem({
     required String title,
-    required String url,
+    required List<String> urls,
     required String username,
     required String password,
     required String notes,
@@ -250,17 +252,19 @@ abstract final class CsvImporters {
     required List<String> warnings,
     bool favorite = false,
   }) {
+    final addresses = EntryAddress.clean(urls);
     if (title.isEmpty &&
         username.isEmpty &&
         password.isEmpty &&
-        url.isEmpty &&
+        addresses.isEmpty &&
         notes.isEmpty) {
       return null;
     }
-    final name = ImportText.title(title, url);
+    final name =
+        ImportText.title(title, addresses.isEmpty ? '' : addresses.first);
     return ImportedItem(
       title: name,
-      url: url,
+      urls: addresses,
       username: username,
       password: password,
       notes: notes,

@@ -6,6 +6,7 @@ import 'package:vaultkey/src/features/importers/models/imported_item.dart';
 import 'package:vaultkey/src/features/importers/parsers/csv_importers.dart';
 import 'package:vaultkey/src/features/importers/parsers/import_text.dart';
 import 'package:vaultkey/src/features/totp/models/totp_config.dart';
+import 'package:vaultkey/src/features/vault/models/entry_address.dart';
 import 'package:vaultkey/src/features/vault/models/card_details.dart';
 import 'package:vaultkey/src/features/vault/models/identity_details.dart';
 import 'package:vaultkey/src/features/vault/models/vault_entry.dart';
@@ -88,13 +89,13 @@ abstract final class OnePuxImporter {
     final overview = raw['overview'] as Map<String, dynamic>? ?? const {};
     final details = raw['details'] as Map<String, dynamic>? ?? const {};
     final category = raw['categoryUuid']?.toString() ?? '';
-    final urls = <String>{
-      if (_s(overview['url']).isNotEmpty) _s(overview['url']),
+    final urls = EntryAddress.clean([
+      _s(overview['url']),
       for (final u in (overview['urls'] as List? ?? const []).whereType<Map>())
-        if (_s(u['url']).isNotEmpty) _s(u['url']),
-    }.toList();
-    final url = urls.firstOrNull ?? '';
-    final title = ImportText.title(_s(overview['title']), url);
+        _s(u['url']),
+    ]);
+    final title =
+        ImportText.title(_s(overview['title']), urls.isEmpty ? '' : urls.first);
 
     if (category == _document) {
       warnings.add('"$title" is a document; files are not imported.');
@@ -184,13 +185,12 @@ abstract final class OnePuxImporter {
     final tags = (overview['tags'] as List? ?? const []).join(', ');
     return ImportedItem(
       title: title,
-      url: url,
+      urls: urls,
       username: username,
       password: password,
       notes: ImportText.joinNotes([
         _s(details['notesPlain']),
         ImportText.fieldLines(lines),
-        if (urls.length > 1) 'Other websites: ${urls.skip(1).join(', ')}',
         if (tags.isNotEmpty) 'Tags: $tags',
       ]),
       category: switch (category) {

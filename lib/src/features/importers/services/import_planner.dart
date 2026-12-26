@@ -1,5 +1,6 @@
 import 'package:vaultkey/src/features/importers/models/imported_item.dart';
 import 'package:vaultkey/src/features/totp/services/base32.dart';
+import 'package:vaultkey/src/features/vault/models/entry_address.dart';
 import 'package:vaultkey/src/features/vault/models/vault_entry.dart';
 
 /// What to do with an imported item that matches an existing one (same
@@ -76,8 +77,9 @@ abstract final class ImportPlanner {
     final byKey = <String, int>{};
     void index(int i) {
       final e = working[i];
-      final key = duplicateKey(e.url, e.title, accountOf(e));
-      if (key != null) byKey.putIfAbsent(key, () => i);
+      for (final key in duplicateKeys(e.urls, e.title, accountOf(e))) {
+        byKey.putIfAbsent(key, () => i);
+      }
     }
 
     for (var i = 0; i < working.length; i++) {
@@ -95,8 +97,10 @@ abstract final class ImportPlanner {
     }
 
     for (final item in batch.items) {
-      final key = duplicateKey(item.url, item.title, item.account);
-      final idx = key == null ? null : byKey[key];
+      int? idx;
+      for (final key in duplicateKeys(item.urls, item.title, item.account)) {
+        idx ??= byKey[key];
+      }
       if (idx == null) {
         add(item);
         continue;
@@ -175,16 +179,25 @@ abstract final class ImportPlanner {
       );
 
   /// Same site + same account ([accountKey]: a card's number, an
-  /// identity's email, otherwise the username). The site is the URL host
-  /// without `www.`
-  /// (or the lower-cased title when there is no URL). Items without any
-  /// site or account are never duplicates.
-  static String? duplicateKey(String url, String title, String account) {
-    final site =
-        siteOf(url).isNotEmpty ? siteOf(url) : title.trim().toLowerCase();
+  /// identity's email, otherwise the username), one key per address. The
+  /// site is the address's host without `www.` (or the lower-cased title
+  /// when no address has one). Items without any site or account are never
+  /// duplicates.
+  static List<String> duplicateKeys(
+    List<String> urls,
+    String title,
+    String account,
+  ) {
+    var sites = [
+      for (final url in urls)
+        if (siteOf(url).isNotEmpty) siteOf(url),
+    ];
+    if (sites.isEmpty) sites = [title.trim().toLowerCase()];
     final user = account.trim().toLowerCase();
-    if (site.isEmpty && user.isEmpty) return null;
-    return '$site\u0000$user';
+    return [
+      for (final site in sites)
+        if (site.isNotEmpty || user.isNotEmpty) '$site\u0000$user',
+    ];
   }
 
   /// Lower-cased host without a leading `www.`; also accepts bare domains.
@@ -214,7 +227,7 @@ abstract final class ImportPlanner {
     final next = e.copyWith(
       title: e.title.trim().isEmpty ? incoming.title : null,
       username: e.username.isEmpty ? incoming.username : null,
-      url: e.url.isEmpty ? incoming.url : null,
+      urls: EntryAddress.clean([...e.urls, ...incoming.urls]),
       notes: mergedNotes,
       favorite: e.favorite || incoming.favorite,
       totp:
@@ -242,10 +255,10 @@ abstract final class ImportPlanner {
     final accountOk = account.isEmpty || account == user;
     if (issuer.isEmpty) return account.isNotEmpty && accountOk;
     final title = _norm(e.title);
-    final site = _norm(siteOf(e.url));
+    final sites = e.urls.map((url) => _norm(siteOf(url)));
     final issuerOk = (title.isNotEmpty &&
             (title.contains(issuer) || issuer.contains(title))) ||
-        (site.isNotEmpty && site.contains(issuer));
+        sites.any((site) => site.isNotEmpty && site.contains(issuer));
     return issuerOk && accountOk;
   }
 

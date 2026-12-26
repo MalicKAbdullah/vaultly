@@ -31,7 +31,7 @@ void main() {
       title: 'Doomed',
       username: 'me',
       password: 'pw',
-      url: '',
+      urls: [],
       notes: '',
       category: EntryCategory.login,
     );

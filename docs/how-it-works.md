@@ -6,6 +6,14 @@ Vaultly is a Flutter app with native Android services for autofill and passkeys.
 
 The vault is one file encrypted with AES-256-GCM. The key is derived from the master password with Argon2id, held in memory only while the vault is unlocked, and wiped on lock. Backups (`.vkbackup`) are encrypted with a separate passphrase. With biometric unlock on, the vault key is also stored on the phone, encrypted by an Android Keystore key that works only inside a Class 3 biometric prompt and is invalidated when fingerprints change. Android app backup and device transfer are off for the app. The plain CSV export is not encrypted and leaves passkeys out.
 
+## The format number
+
+The vault file, a backup, a shared entry and a sync message each carry a format number: the oldest format that holds everything in them. Format 2 is the base; format 3 means an entry has a second address (`moreUrls`; `url` stays the first). A Vaultly that reads only format 2 opens every format 2 document, and refuses a format 3 backup, shared entry or sync instead of dropping addresses.
+
+In sync each side sends the format its entries need and the newest it reads. When either cannot read what the other holds, both stop before the merge is acknowledged and each says which phone to update.
+
+The CSV export keeps the first address in `url` and, when an entry has more, puts the others in a `more_urls` column, one per line.
+
 ## Autofill
 
 Vaultly is an Android autofill service (Android 8 and newer).
@@ -13,6 +21,8 @@ Vaultly is an Android autofill service (Android 8 and newer).
 - A sign-in form shows a Vaultly suggestion that names no account. With biometric unlock on, a fingerprint prompt opens over the page. Without it, Vaultly opens and asks for the master password.
 - One account saved for the site or app fills at once. Several are listed. None gives a search, and an account from elsewhere fills only after you confirm it.
 - Accounts belong to a site by host or registrable domain (bundled Public Suffix List), to an app by its `androidapp://` address or the websites Android has verified for it, or because you chose them there before. Titles and look-alike names never count.
+- A new-password field is offered a generated password, using the generator's saved settings.
+- "Never offer here" keeps a site or app free of Vaultly. The list is stored unencrypted on the phone, so it can be shown and applied while the vault is locked.
 - Fields are found only by what the app or page declares: autofill hints, HTML `autocomplete` and `type`, and the Android input type.
 - After you submit a login, Android can ask Vaultly to save it or update the saved password.
 - Card and address forms can be filled from saved cards and identities.

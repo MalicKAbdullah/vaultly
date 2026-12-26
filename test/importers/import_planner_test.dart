@@ -41,7 +41,7 @@ void main() {
   );
   const sameSite = ImportedItem(
     title: 'github',
-    url: 'https://www.github.com/login',
+    urls: ['https://www.github.com/login'],
     username: 'octo',
     password: 'new-pw',
     notes: 'from chrome',
@@ -55,7 +55,9 @@ void main() {
 
     test('a different username is not a duplicate', () {
       final o = run(
-        [const ImportedItem(title: 'x', url: 'github.com', username: 'bob')],
+        [
+          const ImportedItem(title: 'x', urls: ['github.com'], username: 'bob')
+        ],
         current: [existing],
       );
       expect(o.duplicates, isEmpty);
@@ -217,7 +219,7 @@ void main() {
         [
           const ImportedItem(
             title: 'Other title',
-            url: 'https://github.com',
+            urls: ['https://github.com'],
             username: 'octo',
             totp: TotpConfig(secret: 'JBSWY3DPEHPK3PXP'),
             favorite: true,
@@ -238,7 +240,7 @@ void main() {
         [
           const ImportedItem(
             title: 'GitHub',
-            url: 'https://github.com',
+            urls: ['https://github.com'],
             username: 'Octo',
             password: 'old-pw',
           ),
@@ -342,7 +344,8 @@ void main() {
     test('codes attach to logins added earlier in the same batch', () {
       final o = run(
         const [
-          ImportedItem(title: 'Dropbox', url: 'dropbox.com', username: 'bob'),
+          ImportedItem(
+              title: 'Dropbox', urls: ['dropbox.com'], username: 'bob'),
         ],
         authenticators: const [
           ImportedAuthenticator(

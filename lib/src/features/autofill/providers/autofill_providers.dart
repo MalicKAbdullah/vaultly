@@ -93,3 +93,13 @@ final autofillStatusProvider =
         : const <String, String>{},
   );
 });
+
+/// The sites and apps Vaultly never offers on.
+final neverOfferedProvider = FutureProvider.autoDispose<List<NeverOfferPlace>>(
+  (ref) => ref.watch(autofillBridgeProvider).neverOffered(),
+);
+
+/// The installed apps a login can be saved for, package name to label.
+final installedAppsProvider = FutureProvider.autoDispose<Map<String, String>>(
+  (ref) => ref.watch(autofillBridgeProvider).installedApps(),
+);

@@ -91,6 +91,14 @@
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:taskAffinity=""/>
+        <!-- Behind a long press on a keyboard chip: "Never offer here". -->
+        <activity
+            android:name=".fill.NeverOfferActivity"
+            android:exported="false"
+            android:theme="@style/FillSheetTheme"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""/>
         <!-- Vaultly as an Android autofill provider (API 26+). -->
         <service
             android:name=".VaultlyAutofillService"

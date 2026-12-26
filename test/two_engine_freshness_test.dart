@@ -82,7 +82,7 @@ void main() {
       title: 'Saved elsewhere',
       username: 'u',
       password: 'p',
-      url: 'example.com',
+      urls: ['example.com'],
       notes: '',
       category: EntryCategory.login,
     );

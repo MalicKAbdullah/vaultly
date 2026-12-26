@@ -37,6 +37,12 @@ data class MatchTarget(
     /** Entries the user chose here before. */
     val linkedIds: Set<String> = emptySet(),
     /**
+     * For an app that says it shows a page: the entries the user chose on
+     * this app's own screens before. The choice is kept per signing
+     * certificate, so it says the app is the one the user knows.
+     */
+    val appChosenIds: Set<String> = emptySet(),
+    /**
      * The page an app's views say they show. Any app can say anything, so it
      * never adds an entry, only rules out those saved for somewhere else.
      */
@@ -49,7 +55,9 @@ data class MatchTarget(
 interface Matchable {
     val id: String
     val title: String
-    val url: String
+
+    /** Every site and app the entry is saved for, the main one first. An app is `androidapp://<package>`. */
+    val urls: List<String>
 }
 
 /**
@@ -69,16 +77,19 @@ class EntryMatcher(private val sites: Sites) {
     }
 
     /**
-     * How the address [entry] is saved for belongs to [target], leaving the
-     * user's choices aside. Null means a login typed at [target] may be
-     * another account's: it must not change [entry].
+     * How the addresses [entry] is saved for belong to [target], leaving the
+     * user's choices aside: the best of them. Null means a login typed at
+     * [target] may be another account's: it must not change [entry].
      */
-    fun matchAddress(entry: Matchable, target: MatchTarget): Match? {
-        if (target.cleartext && !isCleartext(entry.url)) return null
-        val entryHost = normalizeHost(entry.url)
+    fun matchAddress(entry: Matchable, target: MatchTarget): Match? =
+        entry.urls.mapNotNull { matchOne(entry, it, target) }.minOrNull()
+
+    /** How one address of [entry] belongs to [target]. */
+    private fun matchOne(entry: Matchable, url: String, target: MatchTarget): Match? {
+        if (target.cleartext && !isCleartext(url)) return null
         return when {
-            target.host != null -> matchHost(entryHost, normalizeHost(target.host))
-            target.packageName != null -> matchApp(entry, entryHost, target)
+            target.host != null -> matchHost(normalizeHost(url), normalizeHost(target.host))
+            target.packageName != null -> matchApp(entry, url, target)
             else -> null
         }
     }
@@ -91,16 +102,25 @@ class EntryMatcher(private val sites: Sites) {
         else -> null
     }
 
-    private fun matchApp(entry: Matchable, entryHost: String, target: MatchTarget): Match? {
+    private fun matchApp(entry: Matchable, url: String, target: MatchTarget): Match? {
         val claimed = target.claimedHost?.let(::normalizeHost)
-        if (appPackage(entry.url) == target.packageName!!.lowercase()) {
+        if (appPackage(url) == target.packageName!!.lowercase()) {
             // The app's login is for its own screens and its own site's pages.
-            val own = claimed == null || target.appHosts.any { matchHost(normalizeHost(it), claimed) != null }
+            val own = claimed == null ||
+                target.appHosts.any { matchHost(normalizeHost(it), claimed) != null } ||
+                (entry.id in target.appChosenIds && isSavedForSite(entry, claimed))
             return if (own) Match.SAME_APP else null
         }
+        val entryHost = normalizeHost(url)
         if (claimed != null && matchHost(entryHost, claimed) == null) return null
         val best = target.appHosts.mapNotNull { matchHost(entryHost, normalizeHost(it)) }.minOrNull() ?: return null
         return if (best == Match.SISTER_SITE) Match.SISTER_SITE else Match.APP_SITE
+    }
+
+    /** Whether one of [entry]'s own addresses is [host] or another host of its site. */
+    private fun isSavedForSite(entry: Matchable, host: String): Boolean = entry.urls.any {
+        val match = matchHost(normalizeHost(it), host)
+        match == Match.SAME_HOST || match == Match.SAME_SITE
     }
 
     /** The entries that belong to [target], best first, ties by title. */
