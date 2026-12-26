@@ -1,6 +1,6 @@
-// The recovery-key wrap runs real Argon2id, which can take well over the
-// default 30 seconds per test on a loaded CI runner.
-@Timeout(Duration(minutes: 5))
+// The recovery-key wrap runs real Argon2id, close to a minute each on a loaded
+// CI runner, and a test here runs up to five.
+@Timeout(Duration(minutes: 15))
 library;
 
 import 'package:core_crypto/core_crypto.dart';
@@ -163,8 +163,9 @@ void main() {
       bool settled() =>
           outcome.evaluate().isNotEmpty &&
           !tester.widget<VaultButton>(find.byType(VaultButton)).isLoading;
-      // Key wrapping is slow on shared CI machines: wait up to 20 s.
-      for (var i = 0; i < 1000 && !settled(); i++) {
+      // Only the file's timeout bounds this: how long wrapping takes depends on
+      // the machine.
+      while (!settled()) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 20)),
         );
