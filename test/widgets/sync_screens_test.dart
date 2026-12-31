@@ -57,6 +57,10 @@ void main() {
   Future<void> waitForText(WidgetTester tester, String text) =>
       waitFor(tester, () => find.textContaining(text).evaluate().isNotEmpty);
 
+  /// Lets a closed connection stop waiting for the other device to hang up.
+  Future<void> hangUp(WidgetTester tester) =>
+      tester.pump(FrameChannel.patience);
+
   Future<void> open(WidgetTester tester, Widget screen) async {
     tester.view.physicalSize = const Size(800, 2000);
     tester.view.devicePixelRatio = 1;
@@ -156,6 +160,7 @@ void main() {
       expect(peer.pairedAt, vault.clock.now());
       expect(await theirs(), isTrue);
       expect(find.byType(PairDeviceScreen), findsNothing);
+      await hangUp(tester);
     });
 
     testWidgets('saves nothing when the other person says they differ',
@@ -178,6 +183,7 @@ void main() {
       await tester.pump();
       final next = await shownInvite(tester);
       expect(next.secret, isNot(invite.secret));
+      await hangUp(tester);
     });
 
     testWidgets('saves nothing when this person says they differ',
@@ -196,6 +202,7 @@ void main() {
         return heard != null;
       });
       expect(heard, isFalse);
+      await hangUp(tester);
     });
   });
 
@@ -259,6 +266,7 @@ void main() {
       expect(peer.id, 'tablet');
       expect(peer.key, theirs!.syncKey);
       unawaited(channel!.close());
+      await hangUp(tester);
     });
 
     testWidgets('ignores other QR codes and keeps scanning', (tester) async {
