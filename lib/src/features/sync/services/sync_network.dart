@@ -28,13 +28,12 @@ abstract final class SyncNetwork {
   /// Wraps [socket] in a [FrameChannel].
   static FrameChannel channelFor(Socket socket) {
     socket.setOption(SocketOption.tcpNoDelay, true);
+    // A broken connection is reported by the input, to whoever is receiving.
+    socket.done.ignore();
     return FrameChannel(
       input: socket,
       output: socket.add,
-      close: () async {
-        await socket.flush().catchError((Object _) {});
-        socket.destroy();
-      },
+      close: () => socket.close().then<void>((_) {}, onError: (Object _) {}),
     );
   }
 
