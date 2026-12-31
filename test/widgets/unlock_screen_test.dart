@@ -243,4 +243,179 @@ void main() {
     // Drain the countdown timer cleanly.
     await tester.pumpAndSettle(const Duration(seconds: 31));
   });
+
+  Future<void> submit(WidgetTester tester, String text) async {
+    await tester.enterText(find.byType(TextField).first, text);
+    await tester.tap(find.text('Unlock'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+      'the fifth wrong password starts a countdown, after which the right '
+      'one works', (tester) async {
+    await pumpUnlock(tester);
+
+    for (var i = 0; i < 4; i++) {
+      await submit(tester, 'wrong $i');
+    }
+    expect(find.textContaining('Too many attempts'), findsNothing);
+    await submit(tester, 'wrong 4');
+    expect(find.textContaining('Too many attempts'), findsOneWidget);
+
+    await submit(tester, password);
+    expect(containerOf(tester).read(sessionProvider), AuthStatus.locked);
+
+    clock.advance(const Duration(seconds: 31));
+    await tester.pump(const Duration(seconds: 31));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Too many attempts'), findsNothing);
+
+    await submit(tester, password);
+    expect(containerOf(tester).read(sessionProvider), AuthStatus.unlocked);
+  });
+
+  testWidgets('a cool-down holds the fingerprint back too', (tester) async {
+    final biometrics = await enableBiometrics();
+    var prompts = 0;
+    biometrics.onPrompt = () => prompts++;
+    for (var i = 0; i < 5; i++) {
+      await auth.unlock('wrong attempt $i');
+    }
+
+    await pumpUnlock(tester, biometrics: biometrics);
+    await tester.tap(find.byType(LockBiometricButton));
+    await tester.pump();
+
+    expect(prompts, 0);
+    expect(containerOf(tester).read(sessionProvider), AuthStatus.locked);
+    await tester.pumpAndSettle(const Duration(seconds: 31));
+  });
+
+  testWidgets('refused fingerprints do not use up password attempts',
+      (tester) async {
+    final biometrics = await enableBiometrics(result: false);
+    await pumpUnlock(tester, biometrics: biometrics);
+
+    for (var i = 0; i < 8; i++) {
+      await tester.tap(find.byType(LockBiometricButton));
+      await tester.pumpAndSettle();
+    }
+
+    expect(find.textContaining('Too many attempts'), findsNothing);
+    expect(find.text('That password is not right.'), findsNothing);
+    await submit(tester, password);
+    expect(containerOf(tester).read(sessionProvider), AuthStatus.unlocked);
+  });
+
+  group('forgot password', () {
+    Future<void> openRecovery(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await pumpUnlock(tester);
+      await tester.tap(find.text('Forgot password?'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> reset(
+      WidgetTester tester, {
+      required String key,
+      required String next,
+      String? confirm,
+    }) async {
+      await tester.enterText(find.byType(TextField).at(0), key);
+      await tester.enterText(find.byType(TextField).at(1), next);
+      await tester.enterText(find.byType(TextField).at(2), confirm ?? next);
+      await tester.tap(find.text('Reset and unlock'));
+      await tester.pump();
+    }
+
+    /// The recovery key is stretched by real Argon2id on another isolate,
+    /// which only reports back while the real event loop runs.
+    Future<void> waitFor(WidgetTester tester, bool Function() done) async {
+      while (!done()) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 1)),
+        );
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('without a recovery key it says so and offers no reset',
+        (tester) async {
+      await openRecovery(tester);
+
+      expect(find.textContaining('No recovery key was set up'), findsOneWidget);
+      expect(find.text('Reset and unlock'), findsNothing);
+      await tester.tap(find.text('Back to unlock'));
+      await tester.pumpAndSettle();
+      expect(find.text('Unlock'), findsOneWidget);
+    });
+
+    group('with a recovery key', () {
+      late String key;
+
+      setUp(() async {
+        final unlocked = await auth.unlock(password) as UnlockSuccess;
+        key = await auth.createRecoveryKey(unlocked.key);
+      });
+
+      testWidgets('a mistake in the form keeps the old password',
+          (tester) async {
+        await openRecovery(tester);
+
+        await reset(tester, key: 'ABCD', next: 'new password 1');
+        expect(find.textContaining('A recovery key has'), findsOneWidget);
+
+        await reset(tester, key: key, next: 'short');
+        expect(find.textContaining('Use at least'), findsOneWidget);
+
+        await reset(
+          tester,
+          key: key,
+          next: 'new password 1',
+          confirm: 'new password 2',
+        );
+        expect(find.text('The passwords do not match.'), findsOneWidget);
+
+        expect(containerOf(tester).read(sessionProvider), AuthStatus.locked);
+        expect(await auth.unlock(password), isA<UnlockSuccess>());
+      });
+
+      testWidgets('a wrong recovery key is refused', (tester) async {
+        final wrong = '${key.startsWith('A') ? 'B' : 'A'}${key.substring(1)}';
+        await openRecovery(tester);
+
+        await reset(tester, key: wrong, next: 'new password 1');
+        await waitFor(
+          tester,
+          () => find
+              .text('That recovery key is not right.')
+              .evaluate()
+              .isNotEmpty,
+        );
+
+        expect(find.text('That recovery key is not right.'), findsOneWidget);
+        expect(containerOf(tester).read(sessionProvider), AuthStatus.locked);
+        expect(await auth.unlock(password), isA<UnlockSuccess>());
+      });
+
+      testWidgets(
+          'the right key unlocks, and only the new password works from then on',
+          (tester) async {
+        await openRecovery(tester);
+
+        await reset(tester, key: key, next: 'new password 1');
+        final container = containerOf(tester);
+        await waitFor(
+          tester,
+          () => container.read(sessionProvider) == AuthStatus.unlocked,
+        );
+
+        expect(await auth.unlock(password), isA<UnlockWrongPassword>());
+        expect(await auth.unlock('new password 1'), isA<UnlockSuccess>());
+      });
+    });
+  });
 }

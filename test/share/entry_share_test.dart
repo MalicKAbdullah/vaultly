@@ -204,6 +204,35 @@ void main() {
       );
     });
 
+    test('a damaged or incomplete file is reported as not a shared entry',
+        () async {
+      final code = FileShare.newCode();
+      final doc =
+          jsonDecode(await share.seal(plain, code)) as Map<String, dynamic>;
+      final damaged = <String, Map<String, dynamic>>{
+        for (final field in ['formatVersion', 'salt', 'nonce', 'ciphertext'])
+          'no $field': {...doc}..remove(field),
+        for (final field in ['salt', 'nonce', 'ciphertext']) ...{
+          'broken $field': {...doc, field: '!!!${doc[field]}'},
+          'empty $field': {...doc, field: ''},
+        },
+      };
+
+      for (final entry in damaged.entries) {
+        await expectLater(
+          share.open(jsonEncode(entry.value), code),
+          throwsA(
+            isA<ShareException>().having(
+              (e) => e.message,
+              'message',
+              'This is not a Vaultly shared entry.',
+            ),
+          ),
+          reason: entry.key,
+        );
+      }
+    });
+
     test('a newer file version and other files are refused', () async {
       final code = FileShare.newCode();
       final doc = jsonDecode(await share.seal(plain, code)) as Map;

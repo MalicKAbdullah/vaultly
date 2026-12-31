@@ -63,6 +63,10 @@ final class BackupCodec {
   static const int formatVersion = VaultRepository.formatVersion;
   static const int minPassphraseLength = 8;
 
+  /// What a [BackupFormatException] says of a file that is not a backup, or
+  /// is a damaged one.
+  static const String notABackup = 'This is not a Vaultly backup file.';
+
   Future<String> encode({
     required List<VaultEntry> entries,
     required String passphrase,
@@ -91,31 +95,18 @@ final class BackupCodec {
   }
 
   /// Reads envelope metadata without needing the passphrase.
-  BackupPreview peek(String content) {
-    final doc = _envelope(content);
-    return BackupPreview(
-      formatVersion: doc['formatVersion'] as int,
-      appVersion: doc['appVersion'] as String? ?? 'unknown',
-      createdAt: DateTime.parse(doc['createdAt'] as String),
-      entryCount: doc['entryCount'] as int? ?? 0,
-    );
-  }
+  BackupPreview peek(String content) => _envelope(content).preview;
 
   Future<List<VaultEntry>> decode({
     required String content,
     required String passphrase,
   }) async {
-    final doc = _envelope(content);
-    if ((doc['formatVersion'] as int) > formatVersion) {
+    final (:preview, :salt, :nonce, :ciphertext) = _envelope(content);
+    if (preview.formatVersion > formatVersion) {
       throw const BackupFormatException(
         'This backup was made by a newer version of Vaultly.',
       );
     }
-
-    final salt = Uint8List.fromList(base64Decode(doc['salt'] as String));
-    final nonce = Uint8List.fromList(base64Decode(doc['nonce'] as String));
-    final ciphertext =
-        Uint8List.fromList(base64Decode(doc['ciphertext'] as String));
 
     final key = await _kdf.deriveKey(password: passphrase, salt: salt);
     try {
@@ -135,21 +126,49 @@ final class BackupCodec {
     }
   }
 
-  Map<String, dynamic> _envelope(String content) {
-    final Object? decoded;
+  /// Every field of the envelope, read and checked in one place: a
+  /// [BackupFormatException] is the only failure a damaged file produces.
+  _Envelope _envelope(String content) {
     try {
-      decoded = jsonDecode(content);
-    } catch (_) {
-      throw const BackupFormatException('This is not a Vaultly backup file.');
+      if (jsonDecode(content)
+          case {
+            'format': format,
+            'formatVersion': final int version,
+            'appVersion': final String appVersion,
+            'createdAt': final String createdAt,
+            'entryCount': final int entryCount,
+            'salt': final String salt,
+            'nonce': final String nonce,
+            'ciphertext': final String ciphertext,
+          }) {
+        return (
+          preview: BackupPreview(
+            formatVersion: version,
+            appVersion: appVersion,
+            createdAt: DateTime.parse(createdAt),
+            entryCount: entryCount,
+          ),
+          salt: _bytes(salt),
+          nonce: _bytes(nonce),
+          ciphertext: _bytes(ciphertext),
+        );
+      }
+    } on FormatException {
+      // Not JSON, or a field that is not the date or base64 it should be.
     }
-    if (decoded is! Map<String, dynamic> ||
-        decoded['format'] != format ||
-        decoded['formatVersion'] is! int ||
-        decoded['salt'] is! String ||
-        decoded['nonce'] is! String ||
-        decoded['ciphertext'] is! String) {
-      throw const BackupFormatException('This is not a Vaultly backup file.');
-    }
-    return decoded;
+    throw const BackupFormatException(notABackup);
+  }
+
+  static Uint8List _bytes(String field) {
+    final bytes = base64Decode(field);
+    if (bytes.isEmpty) throw const FormatException('Empty field');
+    return bytes;
   }
 }
+
+typedef _Envelope = ({
+  BackupPreview preview,
+  Uint8List salt,
+  Uint8List nonce,
+  Uint8List ciphertext,
+});

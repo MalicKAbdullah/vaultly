@@ -49,36 +49,55 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
   String? _shareError;
 
   Future<void> _openSharedFile() async {
-    final file = await FileTransfer.pickTextFile();
+    final PickedFile? file;
+    try {
+      file = await FileTransfer.pickTextFile();
+    } on NotTextFileException {
+      _rejectSharedFile();
+      return;
+    }
     if (file == null || !mounted) return;
     if (!FileShare.recognises(file.content)) {
-      setState(() => _shareError = 'That is not a Vaultly shared entry file.');
+      _rejectSharedFile();
       return;
     }
     setState(() => _shareError = null);
+    final content = file.content;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ReceiveEntryScreen(fileContent: file.content),
+        builder: (_) => ReceiveEntryScreen(fileContent: content),
       ),
     );
   }
 
+  void _rejectSharedFile() {
+    if (!mounted) return;
+    setState(() => _shareError = 'That is not a Vaultly shared entry file.');
+  }
+
+  void _rejectBackup(String message) {
+    if (!mounted) return;
+    setState(() {
+      _file = null;
+      _preview = null;
+      _error = message;
+    });
+  }
+
   Future<void> _pickBackup() async {
-    final file = await FileTransfer.pickTextFile();
-    if (file == null) return;
     try {
+      final file = await FileTransfer.pickTextFile();
+      if (file == null) return;
       final preview = ref.read(backupCodecProvider).peek(file.content);
       setState(() {
         _file = file;
         _preview = preview;
         _error = null;
       });
+    } on NotTextFileException {
+      _rejectBackup(BackupCodec.notABackup);
     } on BackupFormatException catch (e) {
-      setState(() {
-        _file = null;
-        _preview = null;
-        _error = e.message;
-      });
+      _rejectBackup(e.message);
     }
   }
 
