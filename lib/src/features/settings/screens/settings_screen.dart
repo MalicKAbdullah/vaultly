@@ -307,11 +307,23 @@ class SettingsScreen extends ConsumerWidget {
                       ),
                     ],
                   ),
-                  if (!storeBuild) ...[
-                    const SizedBox(height: AppSpacing.lg),
-                    const SectionHeader(title: 'Updates'),
-                    const UpdateSection(),
-                  ],
+                  const SizedBox(height: AppSpacing.lg),
+                  const SectionHeader(
+                    title: storeBuild ? 'About' : 'Updates and about',
+                  ),
+                  RowGroup(
+                    separatorIndent: settingsRowIndent,
+                    children: [
+                      SettingsTile(
+                        icon: Icons.new_releases_rounded,
+                        title: "What's new",
+                        subtitle: 'Changes in each version',
+                        onTap: () =>
+                            openWhatsNew(context, AppInfo.whatsNewAsset),
+                      ),
+                      if (!storeBuild) const UpdateSection(),
+                    ],
+                  ),
                   const SizedBox(height: AppSpacing.lg),
                   RowGroup(
                     children: [StarTile(prompt: ref.watch(starPromptProvider))],
@@ -442,8 +454,8 @@ class _UpdateSectionState extends ConsumerState<UpdateSection> {
   @override
   Widget build(BuildContext context) {
     final autoCheck = ref.watch(updateAutoCheckProvider).valueOrNull ?? true;
-    return RowGroup(
-      separatorIndent: settingsRowIndent,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
         SettingsTile(
           icon: Icons.system_update_alt_rounded,
@@ -461,6 +473,7 @@ class _UpdateSectionState extends ConsumerState<UpdateSection> {
             },
           ),
         ),
+        const Divider(height: 1, indent: settingsRowIndent),
         SettingsTile(
           icon: Icons.refresh_rounded,
           title: 'Check now',
