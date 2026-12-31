@@ -129,6 +129,51 @@ void main() {
       );
     });
 
+    test('a damaged or incomplete envelope is reported as not a backup',
+        () async {
+      final doc = jsonDecode(
+        await codec.encode(
+          entries: sampleEntries(),
+          passphrase: 'correct horse battery',
+          createdAt: createdAt,
+        ),
+      ) as Map<String, dynamic>;
+      final damaged = <String, Map<String, dynamic>>{
+        for (final field in [
+          'format',
+          'formatVersion',
+          'appVersion',
+          'createdAt',
+          'entryCount',
+          'salt',
+          'nonce',
+          'ciphertext',
+        ]) ...{
+          'no $field': {...doc}..remove(field),
+          'wrong type of $field': {...doc, field: true},
+        },
+        for (final field in ['salt', 'nonce', 'ciphertext']) ...{
+          'broken $field': {...doc, field: '!!!${doc[field]}'},
+          'empty $field': {...doc, field: ''},
+        },
+        'unreadable createdAt': {...doc, 'createdAt': 'yesterday'},
+      };
+      final notABackup = throwsA(
+        isA<BackupFormatException>()
+            .having((e) => e.message, 'message', BackupCodec.notABackup),
+      );
+
+      for (final entry in damaged.entries) {
+        final content = jsonEncode(entry.value);
+        expect(() => codec.peek(content), notABackup, reason: entry.key);
+        await expectLater(
+          codec.decode(content: content, passphrase: 'correct horse battery'),
+          notABackup,
+          reason: entry.key,
+        );
+      }
+    });
+
     test('a format 1 backup from Vaultly 1.10 still restores', () async {
       // Exactly what Vaultly 1.10 wrote: envelope format 1 around a format 1
       // vault document, which has no card or identity keys.

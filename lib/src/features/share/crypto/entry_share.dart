@@ -224,21 +224,8 @@ final class FileShare {
 
   Future<Uint8List> open(String content, String code) async {
     const notShare = ShareException('This is not a Vaultly shared entry.');
-    final Object? doc;
-    try {
-      doc = jsonDecode(content);
-    } on FormatException {
-      throw notShare;
-    }
-    if (doc is! Map<String, dynamic> ||
-        doc['format'] != format ||
-        doc['formatVersion'] is! int ||
-        doc['salt'] is! String ||
-        doc['nonce'] is! String ||
-        doc['ciphertext'] is! String) {
-      throw notShare;
-    }
-    if ((doc['formatVersion'] as int) > formatVersion) {
+    final (:version, :salt, :nonce, :ciphertext) = _envelope(content, notShare);
+    if (version > formatVersion) {
       throw const ShareException(
         'This file comes from a newer Vaultly. Update Vaultly, then try '
         'again.',
@@ -250,14 +237,12 @@ final class FileShare {
         'The code has ${RecoveryKey.length} letters and numbers.',
       );
     }
-    final salt = Uint8List.fromList(base64Decode(doc['salt'] as String));
     final key = await _kdf.deriveKey(password: normalized, salt: salt);
     try {
       final plaintext = await _cipher.decrypt(
         payload: EncryptedPayload(
-          ciphertext:
-              Uint8List.fromList(base64Decode(doc['ciphertext'] as String)),
-          nonce: Uint8List.fromList(base64Decode(doc['nonce'] as String)),
+          ciphertext: ciphertext,
+          nonce: nonce,
           salt: salt,
         ),
         keyBytes: key,
@@ -269,5 +254,37 @@ final class FileShare {
     } finally {
       key.fillRange(0, key.length, 0);
     }
+  }
+
+  /// Every field of the file's envelope. Throws [damaged] when one is missing
+  /// or unreadable.
+  static ({int version, Uint8List salt, Uint8List nonce, Uint8List ciphertext})
+      _envelope(String content, ShareException damaged) {
+    try {
+      if (jsonDecode(content)
+          case {
+            'format': format,
+            'formatVersion': final int version,
+            'salt': final String salt,
+            'nonce': final String nonce,
+            'ciphertext': final String ciphertext,
+          }) {
+        return (
+          version: version,
+          salt: _bytes(salt),
+          nonce: _bytes(nonce),
+          ciphertext: _bytes(ciphertext),
+        );
+      }
+    } on FormatException {
+      // Not JSON, or a field that is not base64.
+    }
+    throw damaged;
+  }
+
+  static Uint8List _bytes(String field) {
+    final bytes = base64Decode(field);
+    if (bytes.isEmpty) throw const FormatException('Empty field');
+    return bytes;
   }
 }

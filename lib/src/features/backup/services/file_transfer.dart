@@ -7,9 +7,13 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:vaultkey/src/core/security/system_handoff.dart';
 
+/// A picked file whose bytes are not UTF-8 text, such as a photo.
+final class NotTextFileException implements Exception {
+  const NotTextFileException();
+}
+
 /// Thin wrappers around the platform share sheet and save/open dialogs so
-/// screens stay declarative. Not unit-tested (platform channels); all
-/// interesting logic lives in the pure codecs.
+/// screens stay declarative.
 abstract final class FileTransfer {
   /// Opens the share sheet with [content] attached as [fileName].
   static Future<void> shareAsFile({
@@ -41,7 +45,7 @@ abstract final class FileTransfer {
   }
 
   /// Lets the user pick a file and returns its text content, or null when
-  /// cancelled.
+  /// cancelled. Throws [NotTextFileException] when it holds no text.
   static Future<PickedFile?> pickTextFile() async {
     final result = await SystemHandoff.run(
       () => FilePicker.platform.pickFiles(withData: true),
@@ -53,7 +57,11 @@ abstract final class FileTransfer {
       bytes = await File(file.path!).readAsBytes();
     }
     if (bytes == null) return null;
-    return PickedFile(name: file.name, content: utf8.decode(bytes));
+    try {
+      return PickedFile(name: file.name, content: utf8.decode(bytes));
+    } on FormatException {
+      throw const NotTextFileException();
+    }
   }
 }
 
